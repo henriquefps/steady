@@ -98,14 +98,67 @@ largest difference was 0.7, and most were under 0.4.
 ### Audio of the DJI Pocket 3
 
 - The camera writes a `.WAV` next to every clip, with the same name: its own microphones, stereo, 48 kHz
-  16-bit PCM. With an external microphone connected, the clip's own audio is the microphone (mono AAC)
-  and the WAV is the camera's sound. Without one, both hold the camera's sound, and there is nothing to
-  mix.
-- The two recordings are **not aligned**: the microphone's sound is 60 to 76 ms later than the camera's
-  (about 43 ms of that offset is in every clip, microphone or not). Mixed without aligning, they echo.
-- A plain cross-correlation of the two signals found the offset only roughly (similarity 0.5, since the
-  two microphones hear differently). The app needs a sturdier measure, and a mix the owner hears no echo
-  in is the test.
+  16-bit PCM. With an external microphone connected, the clip's own audio is the microphone (AAC) and the
+  WAV is the camera's sound. Without one, both hold the camera's sound, and there is nothing to mix.
+- A clip has two sounds to mix when the WAV is there and the clip's audio is mono, or has two identical
+  channels and differs from the WAV (`Clip.hasMicrophoneSound`). Of the 63 clips on the card, 10 are mono and 8
+  have identical channels: 7 of those hold the camera's own sound (similarity 0.97 to 0.99 with the WAV), and
+  only clip 08 a microphone's.
+- The two recordings are **not aligned**, and mixed as they are they echo. The clip's audio is the later one:
+  - by exactly 2048 samples (42.67 ms) in all 52 clips without a microphone. That is the size of an AAC
+    encoder's start delay, which the camera does not declare in the file;
+  - by a different amount in each recording with one: 52 to 77 ms in the eight mono clips that could be
+    measured, 19 ms in the stereo one. Clips recorded within two minutes of each other differ by 3 ms, so
+    the offset is measured per clip and never carried from one to the next.
+
+**How the offset is measured** (`Sources/SteadyCore/AudioMix/`). Both sounds are cut into separate windows of
+4.1 s at 16 kHz and cross-correlated with every frequency from 200 to 7 500 Hz given the same weight
+(GCC-PHAT): that ignores how differently the two microphones hear and keeps when each sound happens. Each
+window gives an offset within ±250 ms and a strength, the peak over the average level of the range. A window
+counts from strength 12, if its peak is also 1.2 times the next best one (a hum matches everywhere). The clip
+is measured when two windows agree within 10 ms, or one alone has strength 25, and at least two thirds of the
+counted windows agree. The offset is their median.
+
+| Clip | Length | Offset | Strength | Windows | Below 1.5 kHz / above 2 kHz |
+|---|---|---|---|---|---|
+| 08 (stereo, equal channels) | 286 s | 19.3 ms | 19 | 17 | 18.8 / 18.9 ms |
+| 44 | 25 s | 76.8 ms | 19 | 4 | 76.9 / 76.6 ms |
+| 45 | 1 462 s | 74.5 ms, −9.5 ms per 1 000 s | 15 | 24 | 71.0 / 69.7 ms (whole clip) |
+| 46 | 19 s | not measured | | 0 | |
+| 47 | 17 s | not measured | | 0 | |
+| 48 | 504 s | 52.4 ms | 14 | 7 | 53.1 / 53.5 ms |
+| 59 | 8 s | 64.0 ms | 59 | 2 | 63.9 / 64.0 ms |
+| 60 | 6 s | 66.8 ms | 57 | 1 | 66.7 / 66.7 ms |
+| 61 | 9 s | 69.8 ms | 48 | 1 | 69.7 / 69.8 ms |
+| 62 | 5 s | 73.2 ms | 63 | 1 | 73.2 / 73.2 ms |
+| 63 | 9 s | 76.1 ms | 57 | 2 | 76.0 / 76.1 ms |
+| the 52 without a microphone | 0.4 to 373 s | 42.7 ms, every one | 64 to 72 | | |
+
+- The last column is the check: the same measure on two ranges of frequencies that share nothing. A second
+  method that uses only when the loudness rises, and no phase, gives 20, 77, 64, 66, 70, 73 and 76 ms for
+  clips 08, 44 and 59 to 63. It is too weak for the noisy 45 and 48, which rest on their windows agreeing.
+- Clips 46 and 47 have no window above strength 5: the two recordings share no sound that can be found.
+- The clip of one microphone against the WAV of another recording, 238 pairs, was never called measured.
+- **When it cannot tell, the offset is 70 ms**, about the middle of the mono clips. It is at most 18 ms from
+  any of them, short enough for speech to be heard as one sound. It would be 51 ms wrong for clip 08.
+- **Within a clip** the offset moves for two reasons. Distance: sound takes 1 ms for 34 cm, so windows of the
+  same clip differ by a few milliseconds as people move or someone else speaks; the median is kept. Drift:
+  clip 45 goes from 74.5 to about 61 ms over its 24 minutes, and its thirds measured alone give 74.6, 66.9
+  and 65.4 ms. A steady change is followed when at least 10 windows over 2 minutes or more show it at more
+  than three times their scatter. Clip 48 (8 minutes) has too few usable windows to show one: its halves
+  give 53.5 and 51.3 ms.
+
+**The mix.** The microphone stays where the clip has it, and the camera's sound is moved onto it (and
+stretched by the drift), whatever the volumes. With both volumes up, a limiter holds the peaks at −1 dB,
+which leaves room for what AAC adds; with one at zero, the other comes out sample for sample. FFmpeg's own
+mono to stereo conversion is 3 dB quieter, so the filter copies the channel instead. Passed through the mix
+and measured again, the nine measured clips have 0.0 to 0.1 ms between the two sounds.
+
+The offset is measured the first time something asks for it and kept with the clip's saved edits
+(`EditStore.audioOffset`), so the window can play both sounds without measuring again. An export reads the same
+value, and its description file has it, with whether it was measured or is the fallback. The export writes the
+whole mix as 24-bit PCM and cuts after that: a compressed file's sound is encoded once, to AAC-LC 256k, and with
+compression off it stays PCM. With Microphone at 100 % and Camera at 0 % the clip's own sound is copied.
 
 ### Cameras as sources
 
@@ -115,7 +168,7 @@ largest difference was 0.7, and most were under 0.4.
 | Clips | `PRIVATE/M4ROOT/CLIP/<name>.MP4` + `<name>M01.XML` | `DCIM/DJI_001/DJI_<date><time>_<n>_D.MP4` + `.WAV` + `.LRF` |
 | Also there | thumbnails in `M4ROOT/THMBNL`, photos in `DCIM` | `.LRF` = a 720p copy of the clip; thumbnails in `MISC/THM` |
 | Video | H.264 8-bit 4:2:0, Full HD 50 Mb/s or 4K 100 Mb/s | H.264 8-bit 2688 × 1512, about 50 Mb/s |
-| Audio | PCM 16-bit stereo | AAC, mono with an external microphone, stereo without |
+| Audio | PCM 16-bit stereo | AAC, mono with an external microphone (once as stereo with equal channels), stereo without |
 | Camera named in | the sidecar XML (`Device modelName`) | the clip's `djmd` track |
 | Read speed by cable | 42 MB/s | 37 MB/s (the camera's port is USB 2) |
 

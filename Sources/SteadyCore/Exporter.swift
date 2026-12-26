@@ -27,6 +27,8 @@ public struct ExportDescription: Codable, Equatable, Sendable {
     public var stabilized: Bool
     public var horizonLevelled: Bool
     public var audioMixed: Bool
+    /// How the two recordings were aligned, when mixed. Not measured means a usual offset was used: listen for an echo.
+    public var audioOffset: AudioOffset?
     public var compressed: Bool
     /// The encoder's constant quality (60 to 75), when compressed.
     public var quality: Int?
@@ -67,7 +69,7 @@ public actor Exporter {
                 defer { isBusy = false }
                 let began = Date()
                 let own = try own.get()
-                var export = ClipExport(clip: clip, edits: own ?? defaults, isOwn: own != nil, folder: folder, tools: tools) {
+                var export = ClipExport(clip: clip, edits: own ?? defaults, isOwn: own != nil, store: store, folder: folder, tools: tools) {
                     onChange(clip, .running($0, fraction: $1))
                 }
                 state = try await export.run()
@@ -87,6 +89,7 @@ private struct ClipExport {
     var clip: Clip
     let edits: Edits
     let isOwn: Bool
+    let store: EditStore?
     let folder: URL
     let tools: Tools
     let progress: @Sendable (ExportStep, Double) -> Void
@@ -107,7 +110,7 @@ private struct ClipExport {
         await clip.add(source, tools)
         let stabilize = edits.stabilize && (clip.hasMotionData || isOwn)
         if stabilize, !clip.hasMotionData { throw SteadyError.noMotionData }
-        let mix = edits.mixesAudio && clip.cameraSound != nil
+        let cameraSound = edits.mixesAudio ? clip.cameraSound : nil, mix = cameraSound != nil
         let cut = try cut(source)
         if edits.compress, cut == nil, !stabilize, !mix, let reason = Compression.skipReason(source) { return .skipped(reason) }
 
@@ -118,7 +121,12 @@ private struct ClipExport {
         let whole = Media(url: clip.url, start: 0, duration: source.duration)
         let kept = cut ?? whole
         // The cut comes after the mix, which aligns the two whole recordings.
-        let sound = mix ? Media(url: try await mixedSound(in: work), start: kept.start, duration: kept.duration) : kept
+        var sound = kept, offset: AudioOffset?
+        if let cameraSound {
+            let measured = try await audioOffset(cameraSound)
+            offset = measured
+            sound.url = try await mixedSound(cameraSound, measured, source, in: work)
+        }
         let picture = stabilize ? try await stabilized(kept, isCut: cut != nil, source, in: work) : kept
 
         let result: Encoded
@@ -145,7 +153,7 @@ private struct ClipExport {
         let description = ExportDescription(
             original: clip.url.lastPathComponent, camera: clip.camera, recorded: clip.date, duration: duration,
             cut: cut.map { .init(start: $0.start, end: $0.start + $0.duration) },
-            stabilized: stabilize, horizonLevelled: stabilize && edits.levelHorizon, audioMixed: mix,
+            stabilized: stabilize, horizonLevelled: stabilize && edits.levelHorizon, audioMixed: mix, audioOffset: offset,
             compressed: result.quality != nil, quality: result.quality, vmaf: result.vmaf, vmafSampled: result.sampled,
             originalSize: clip.size, size: try size(of: result.url))
         return .exported(try publish(result.url, description, in: work), description)
@@ -164,9 +172,22 @@ private struct ClipExport {
 
     // MARK: Steps
 
+    private func audioOffset(_ cameraSound: URL) async throws -> AudioOffset {
+        progress(.mixAudio, 0)
+        if let known = try await store?.audioOffset(for: clip, tools: tools) { return known }
+        return try await AudioOffset.measure(clip: clip.url, wav: cameraSound, tools: tools)
+    }
+
     /// A stereo file with the whole clip's two recordings, aligned and mixed with the edits' volumes, on its timeline.
-    private func mixedSound(in work: URL) async throws -> URL {
-        throw SteadyError.audioMixUnavailable
+    /// Lossless, so that only the finished file's sound is encoded.
+    private func mixedSound(_ cameraSound: URL, _ offset: AudioOffset, _ source: Probe, in work: URL) async throws -> URL {
+        let url = work.appending(path: "mixed.mov")
+        let mix = AudioMix(microphone: edits.microphoneVolume, camera: edits.cameraVolume, offset: offset)
+        try await tools.run(.ffmpeg, [
+            "-nostdin", "-v", "error", "-progress", "pipe:1", "-i", clip.url.path, "-i", cameraSound.path,
+            "-filter_complex", mix.filter(clip: "0:a:0", wav: "1:a:0", output: "mix"),
+            "-map", "[mix]", "-c:a", "pcm_s24le", url.path], onLine: report(.mixAudio, of: source.duration))
+        return url
     }
 
     private func stabilized(_ kept: Media, isCut: Bool, _ source: Probe, in work: URL) async throws -> Media {
@@ -259,11 +280,11 @@ private struct ClipExport {
             arguments += ["-c:v", "copy"]
             if picture.url != clip.url || video.codec_name == "hevc" { arguments += ["-tag:v", "hvc1"] }
         }
-        if sound != nil {
+        if let sound {
             arguments += ["-map", separate ? "1:a?" : "0:a?", "-c:a", "copy"]
             let copied = ["aac", "alac", "mp3", "ac3", "eac3"]
-            for (index, audio) in source.audio.enumerated() {
-                let codec = audio.codec_name ?? ""
+            let codecs = sound.url == clip.url ? source.audio.map { $0.codec_name ?? "" } : ["pcm_s24le"]
+            for (index, codec) in codecs.enumerated() {
                 let keeps = copied.contains(codec) || (url.pathExtension == "mov" && codec.hasPrefix("pcm_"))
                 if !keeps { arguments += ["-c:a:\(index)", "aac", "-b:a:\(index)", "256k"] }
             }
