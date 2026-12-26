@@ -58,11 +58,14 @@ public actor Exporter {
 
     /// Exports each clip with its own saved edits, or with `defaults` when it has none. Defaults that do not apply to a
     /// clip (stabilizing one without motion data) are left out for it. A clip's error stays on that clip.
+    ///
+    /// A caller with a queue of its own reads the saved edits when a clip is asked for, and passes them as `defaults` with
+    /// `asked`: whether they are the clip's own, and when. The store is then not asked for edits again.
     @discardableResult
-    public func export(_ clips: [Clip], defaults: Edits, saved store: EditStore? = nil, to folder: URL,
+    public func export(_ clips: [Clip], defaults: Edits, asked: (areOwn: Bool, at: Date)? = nil, saved store: EditStore? = nil, to folder: URL,
                        onChange: @escaping @Sendable (Clip, ExportState) -> Void = { _, _ in }) async -> [ExportState] {
         // Read now, so that later changes to a clip do not reach an export already asked for.
-        let saved = clips.map { clip in Result { try store?.record(for: clip).edits } }
+        let saved = clips.map { clip in Result { asked == nil ? try store?.record(for: clip).edits : nil } }
         for clip in clips { onChange(clip, .waiting) }
         var states: [ExportState] = []
         for (clip, own) in zip(clips, saved) {
@@ -74,11 +77,11 @@ public actor Exporter {
                 defer { isBusy = false }
                 let began = Date()
                 let own = try own.get()
-                var export = ClipExport(clip: clip, edits: own ?? defaults, isOwn: own != nil, store: store, folder: folder, tools: tools) {
+                var export = ClipExport(clip: clip, edits: own ?? defaults, isOwn: asked?.areOwn ?? (own != nil), store: store, folder: folder, tools: tools) {
                     onChange(clip, .running($0, fraction: $1))
                 }
                 state = try await export.run()
-                if case .exported = state { try store?.markExported(clip, at: began) }
+                if case .exported = state { try store?.markExported(clip, at: asked?.at ?? began) }
             } catch {
                 state = Task.isCancelled ? .cancelled : .failed(SteadyError(error))
             }

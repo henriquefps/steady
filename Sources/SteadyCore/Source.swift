@@ -65,7 +65,7 @@ public struct Source: Identifiable, Codable, Hashable, Sendable {
     }
 
     /// Whether a folder is on a camera or card, however deep, so that nothing is ever written there.
-    static func isOnCamera(_ url: URL) -> Bool {
+    public static func isOnCamera(_ url: URL) -> Bool {
         var folder = url.resolvingSymlinksInPath().standardizedFileURL
         while true {
             if cameraKind(folder) != nil || FileManager.default.fileExists(atPath: folder.appending(path: "DCIM").path) { return true }

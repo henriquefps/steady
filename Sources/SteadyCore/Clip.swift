@@ -72,6 +72,19 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         ].first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    /// Writes a small JPEG of one of the clip's frames, for clips whose camera left no picture of them. The only place
+    /// FFmpeg can write in is `folder`.
+    public func writeFrame(in folder: URL, tools: Tools) async throws -> URL {
+        var tools = tools
+        tools.workFolder = folder
+        let file = folder.appending(path: "frame.jpg")
+        // Not the first frame, which is often black.
+        try await tools.run(.ffmpeg, [
+            "-y", "-nostdin", "-v", "error", "-ss", "\(min(1, (duration ?? 0) / 2))", "-i", url.path,
+            "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=640:-2", "-pix_fmt", "yuvj420p", "-q:v", "4", "-f", "mjpeg", file.path])
+        return file
+    }
+
     private mutating func readSony(_ xml: String) {
         if let device = xml.firstMatch(of: /<Device manufacturer="([^"]+)" modelName="([^"]+)"/) {
             camera = Camera(make: String(device.1), model: String(device.2))
