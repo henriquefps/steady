@@ -34,7 +34,7 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   clip's colour labels go through unchanged.
 - **The engine is tested without the window**, through its public entrance, on generated clips. A bug fix
   gets one test that fails before the fix and passes after.
-- **UI follows the `hfps-kit` skill's macOS guide** (tokens, Inter, Phosphor icons, one accent, light and
+- **UI follows the `hfps-kit` skill's macOS guide** (graphite palette, Inter, Phosphor icons, one accent, light and
   dark) and its "Show before you write": a screen shows state and choices, with very little text. Native
   controls stay native.
 - **No hard-coded UI strings**: English and Brazilian Portuguese from the start.
