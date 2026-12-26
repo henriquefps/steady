@@ -13,6 +13,9 @@ public struct Edits: Codable, Hashable, Sendable {
     public var cameraVolume = 0.0
     public var compress = true
 
+    /// The camera's volume when its sound is added without choosing one, under the microphone at 1.
+    public static let addedCameraVolume = 0.35
+
     public init(start: Double? = nil, end: Double? = nil, stabilize: Bool = false, levelHorizon: Bool = false,
                 microphoneVolume: Double = 1, cameraVolume: Double = 0, compress: Bool = true) {
         (self.start, self.end, self.stabilize, self.levelHorizon) = (start, end, stabilize, levelHorizon)

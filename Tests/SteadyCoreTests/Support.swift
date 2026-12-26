@@ -81,12 +81,20 @@ final class Scratch {
     }
 }
 
-/// H.264 at a camera's kind of bitrate, with a steady sound.
-func makeClip(_ url: URL, seconds: Double, sound: String? = nil, crf: Int = 10, minute: Int = 0) throws {
-    try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=\(seconds)", "-f", "lavfi", "-i", sound ?? "sine=d=\(seconds)",
+/// H.264 at a camera's kind of bitrate, with a steady sound. `turn` is the mark that asks players to turn the picture;
+/// `marked` is hoard's mark of a compressed file.
+func makeClip(_ url: URL, seconds: Double, sound: String? = nil, size: String = "640x360", crf: Int = 10, minute: Int = 0,
+              turn: Int = 0, marked: Bool = false) throws {
+    let plain = turn == 0 && !marked ? url : url.deletingLastPathComponent().appending(path: "plain-\(UUID().uuidString)")
+    try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=\(size):r=30:d=\(seconds)", "-f", "lavfi", "-i", sound ?? "sine=d=\(seconds)",
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "\(crf)", "-pix_fmt", "yuv420p", "-c:a", "aac",
                "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709", "-color_range", "tv",
-               "-metadata", "creation_time=2026-05-04T13:0\(minute):00Z", "-f", "mp4", url.path)
+               "-metadata", "creation_time=2026-05-04T13:0\(minute):00Z", "-f", "mp4", plain.path)
+    guard plain != url else { return }
+    defer { try? FileManager.default.removeItem(at: plain) }
+    let mark = marked ? ["-movflags", "use_metadata_tags", "-metadata", "dev.hfps.hoard.compressed=v1, hevc-vt60, 2026-05-04"] : []
+    try run(#require(Machine.tools.paths[.ffmpeg]), ["-y", "-nostdin", "-v", "error", "-display_rotation:v", "\(turn)", "-i", plain.path,
+                                                     "-c", "copy"] + mark + ["-f", "mp4", url.path])
 }
 
 /// Every file under a folder: name, date and content.

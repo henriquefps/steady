@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum ExportStep: String, Codable, Sendable { case stabilize, mixAudio, compress, measure, write }
@@ -7,8 +8,8 @@ public enum ExportState: Equatable, Sendable {
     case waiting
     /// `fraction` is of the step, from 0 to 1. Compressing and measuring repeat until the quality is right.
     case running(ExportStep, fraction: Double)
+    /// The clip is in the folder. `copied` in the description tells a compressed file from an untouched original.
     case exported(URL, ExportDescription)
-    case skipped(SkipReason)
     case failed(SteadyError)
     case cancelled
 }
@@ -30,10 +31,14 @@ public struct ExportDescription: Codable, Equatable, Sendable {
     /// How the two recordings were aligned, when mixed. Not measured means a usual offset was used: listen for an echo.
     public var audioOffset: AudioOffset?
     public var compressed: Bool
-    /// The encoder's constant quality (60 to 75), when compressed.
+    /// Set when compressing had nothing to gain: the file is the original, byte for byte, under its own extension.
+    public var copied: CopyReason?
+    /// The encoder's constant quality (51 to 74), when compressed.
     public var quality: Int?
     public var vmaf: Double?
-    /// VMAF was measured on pieces of the clip, not on all of it.
+    /// The model VMAF was measured with; scores of different models do not compare.
+    public var vmafModel: String?
+    /// VMAF was measured on every fifth frame, not on all of them.
     public var vmafSampled: Bool?
     public var originalSize: Int64
     public var size: Int64
@@ -112,11 +117,13 @@ private struct ClipExport {
         if stabilize, !clip.hasMotionData { throw SteadyError.noMotionData }
         let cameraSound = edits.mixesAudio ? clip.cameraSound : nil, mix = cameraSound != nil
         let cut = try cut(source)
-        if edits.compress, cut == nil, !stabilize, !mix, let reason = Compression.skipReason(source) { return .skipped(reason) }
+        let onlyCompress = edits.compress && cut == nil && !stabilize && !mix
 
         // On the destination's disk, so that the finished file only has to be renamed into place.
         let work = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: folder, create: true)
         defer { try? FileManager.default.removeItem(at: work) }
+
+        if onlyCompress, let reason = Compression.copyReason(source) { return try await copied(reason, source, in: work) }
 
         let whole = Media(url: clip.url, start: 0, duration: source.duration)
         let kept = cut ?? whole
@@ -131,15 +138,16 @@ private struct ClipExport {
 
         let result: Encoded
         if edits.compress {
-            let limit = cut == nil && !stabilize && !mix ? Int64(Double(clip.size) * Compression.largestResult) : nil
+            let limit = onlyCompress ? Int64(Double(clip.size) * Compression.largestResult) : nil
             switch try await compressed(picture, sound, source, limit: limit, in: work) {
             case .success(let encoded): result = encoded
-            case .failure(let tooBig): return .skipped(.notSmaller(ratio: Double(tooBig.size) / Double(clip.size)))
+            case .failure(let tooBig): 
+                return try await copied(.notSmaller(ratio: Double(tooBig.size) / Double(clip.size)), source, in: work)
             }
         } else {
             // For further editing: the picture as it is when no frame has to change, else close to it.
             let url = work.appending(path: ["av1", "vp9"].contains(source.video?.codec_name) ? "out.mp4" : "out.mov")
-            try await encode(picture, sound, source, quality: cut != nil && !stabilize ? 85 : nil, to: url, step: .write)
+            try await encode([picture], sound, source, quality: cut != nil && !stabilize ? 85 : nil, to: url, step: .write)
             result = Encoded(url: url)
         }
 
@@ -147,14 +155,14 @@ private struct ClipExport {
         if let quality = result.quality { tags[Compression.markerKey] = Compression.marker(quality: quality) }
         try QuickTimeTags.add(tags, to: result.url)
         let duration = try await check(result.url, against: source, tags: tags, duration: kept.duration, isMixed: mix)
-        let original = try FileManager.default.attributesOfItem(atPath: clip.url.path)
-        try FileManager.default.setAttributes([.modificationDate: original[.modificationDate] ?? clip.date], ofItemAtPath: result.url.path)
+        try keepDate(on: result.url)
 
         let description = ExportDescription(
             original: clip.url.lastPathComponent, camera: clip.camera, recorded: clip.date, duration: duration,
             cut: cut.map { .init(start: $0.start, end: $0.start + $0.duration) },
             stabilized: stabilize, horizonLevelled: stabilize && edits.levelHorizon, audioMixed: mix, audioOffset: offset,
-            compressed: result.quality != nil, quality: result.quality, vmaf: result.vmaf, vmafSampled: result.sampled,
+            compressed: result.quality != nil, quality: result.quality, vmaf: result.vmaf,
+            vmafModel: result.vmaf.map { _ in vmafModel(source) }, vmafSampled: result.sampled,
             originalSize: clip.size, size: try size(of: result.url))
         return .exported(try publish(result.url, description, in: work), description)
     }
@@ -171,6 +179,49 @@ private struct ClipExport {
     }
 
     // MARK: Steps
+
+    /// The original itself, for a clip that compressing would not help.
+    private func copied(_ reason: CopyReason, _ source: Probe, in work: URL) async throws -> ExportState {
+        let url = work.appending(path: "copy").appendingPathExtension(clip.url.pathExtension)
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw SteadyError.fileProblem("cannot write to the destination") }
+        // By hand, since the system's copy neither reports progress nor stops when cancelled.
+        let output = try FileHandle(forWritingTo: url)
+        defer { try? output.close() }
+        progress(.write, 0)
+        let read = try digest(of: clip.url) { piece, done in
+            try output.write(contentsOf: piece)
+            progress(.write, min(1, Double(done) / Double(max(1, clip.size))))
+        }
+        try output.synchronize()
+        guard try digest(of: url) == read else { throw SteadyError.badResult("the copy differs from the original") }
+        let duration = try await Probe.read(url, tools).duration
+        try keepDate(on: url)
+        let description = ExportDescription(
+            original: clip.url.lastPathComponent, camera: clip.camera, recorded: clip.date, duration: duration,
+            stabilized: false, horizonLevelled: false, audioMixed: false, compressed: false, copied: reason,
+            originalSize: clip.size, size: try size(of: url))
+        return .exported(try publish(url, description, in: work), description)
+    }
+
+    private func digest(of url: URL, each: (Data, Int64) throws -> Void = { _, _ in }) throws -> SHA256.Digest {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var hash = SHA256(), done: Int64 = 0
+        while try autoreleasepool(invoking: {
+            try Task.checkCancellation()
+            guard let piece = try file.read(upToCount: 8 << 20), !piece.isEmpty else { return false }
+            hash.update(data: piece)
+            done += Int64(piece.count)
+            try each(piece, done)
+            return true
+        }) {}
+        return hash.finalize()
+    }
+
+    private func keepDate(on url: URL) throws {
+        let original = try FileManager.default.attributesOfItem(atPath: clip.url.path)
+        try FileManager.default.setAttributes([.modificationDate: original[.modificationDate] ?? clip.date], ofItemAtPath: url.path)
+    }
 
     private func audioOffset(_ cameraSound: URL) async throws -> AudioOffset {
         progress(.mixAudio, 0)
@@ -227,44 +278,44 @@ private struct ClipExport {
     private struct TooBig: Error { var size: Int64 }
 
     private func compressed(_ picture: Media, _ sound: Media, _ source: Probe, limit: Int64?, in work: URL) async throws -> Result<Encoded, TooBig> {
-        let output = work.appending(path: "out.mp4"), sample = work.appending(path: "sample.mp4")
-        var steps = Compression.qualities[...]
-        // Short pieces first rule out the steps that clearly fall short, so most clips are encoded once. They can be a
-        // point off, and one step too many can double the size: the result itself is judged below.
-        let trials = Compression.pieces(of: picture, seconds: 1, above: 10)
-        while trials.count > 1, steps.count > 1 {
-            var total = 0.0
-            for piece in trials {
-                try await encode(piece, nil, source, quality: steps.first, to: sample, step: .compress)
-                total += try await vmaf(Media(url: sample, start: 0, duration: piece.duration), piece, source)
+        let output = work.appending(path: "out.mp4")
+        let width = source.video?.width ?? 0, height = source.video?.height ?? 0
+        let is4K = Compression.is4K(width: width, height: height)
+        let steps = Compression.qualities(width: width, height: height)
+        var at = steps.firstIndex(of: 60) ?? 0
+        // Encoding a whole 4K or long clip at each quality would take several times its duration: short pieces choose it.
+        if is4K || picture.duration > 10 {
+            let sample = work.appending(path: "sample.mp4"), pieces = Compression.pieces(of: picture)
+            var scores: [Int: Double] = [:], next = is4K ? steps.firstIndex(of: 64) : at
+            while let step = next {
+                try await encode(pieces, nil, source, quality: steps[step], to: sample, step: .compress)
+                scores[step] = try await vmaf(sample, pieces, every: 2, source)
+                (at, next) = Compression.choice(among: steps.count, scores: scores)
             }
-            if total / Double(trials.count) >= Compression.vmafTarget - 1 { break }
-            steps.removeFirst()
         }
-        let judged = Compression.pieces(of: picture, seconds: 2, above: 15)
-        while let quality = steps.popFirst() {
-            try await encode(picture, sound, source, quality: quality, to: output, step: .compress)
+        // A long clip is judged on every fifth frame, which can be a little off.
+        let every = picture.duration > 15 ? 5 : 1, target = Compression.vmafTarget + (every > 1 ? 0.15 : 0)
+        while true {
+            try await encode([picture], sound, source, quality: steps[at], to: output, step: .compress)
             // A higher quality would only be larger.
             if let limit, case let size = try size(of: output), size > limit { return .failure(TooBig(size: size)) }
-            var total = 0.0
-            for piece in judged {
-                total += try await vmaf(Media(url: output, start: piece.start - picture.start, duration: piece.duration), piece, source)
+            let score = try await vmaf(output, [picture], every: every, source)
+            if score >= target || at == steps.count - 1 {
+                return .success(Encoded(url: output, quality: steps[at], vmaf: score, sampled: every > 1))
             }
-            let score = total / Double(judged.count)
-            if score >= Compression.vmafTarget || steps.isEmpty {
-                return .success(Encoded(url: output, quality: quality, vmaf: score, sampled: judged.count > 1))
-            }
+            at = min(steps.count - 1, at + max(1, Int(((target - score) / Compression.stepWorth).rounded())))
         }
-        throw SteadyError.badResult("no quality step was tried")
     }
 
-    /// Writes a picture and its sound to a new file; without a quality the picture's stream is copied.
-    private func encode(_ picture: Media, _ sound: Media?, _ source: Probe, quality: Int?, to url: URL, step: ExportStep) async throws {
+    /// Writes a picture, or pieces of one in a row, and its sound to a new file; without a quality the picture's stream
+    /// is copied.
+    private func encode(_ pictures: [Media], _ sound: Media?, _ source: Probe, quality: Int?, to url: URL, step: ExportStep) async throws {
         guard let video = source.video else { throw SteadyError.unreadableClip(clip.url.lastPathComponent) }
-        var arguments = ["-y", "-nostdin", "-v", "error", "-progress", "pipe:1"] + picture.input
-        let separate = sound != nil && sound != picture
+        var arguments = ["-y", "-nostdin", "-v", "error", "-progress", "pipe:1"] + pictures.flatMap(\.input)
+        let separate = sound != nil && sound != pictures.first
         if separate, let sound { arguments += sound.input }
-        arguments += ["-map", "0:V:0", "-map_metadata:g", "-1", "-map_chapters", "-1"]
+        if pictures.count > 1 { arguments += ["-filter_complex", Media.joined(pictures.count) + "[v]"] }
+        arguments += ["-map", pictures.count > 1 ? "[v]" : "0:V:0", "-map_metadata:g", "-1", "-map_chapters", "-1"]
         if let quality {
             arguments += ["-c:v", "hevc_videotoolbox", "-q:v", "\(quality)", "-tag:v", "hvc1",
                           "-fps_mode", "passthrough", "-enc_time_base:v", "demux"]
@@ -278,7 +329,7 @@ private struct ClipExport {
             }
         } else {
             arguments += ["-c:v", "copy"]
-            if picture.url != clip.url || video.codec_name == "hevc" { arguments += ["-tag:v", "hvc1"] }
+            if pictures.first?.url != clip.url || video.codec_name == "hevc" { arguments += ["-tag:v", "hvc1"] }
         }
         if let sound {
             arguments += ["-map", separate ? "1:a?" : "0:a?", "-c:a", "copy"]
@@ -291,18 +342,24 @@ private struct ClipExport {
         }
         if let date = source.tags["creation_time"] { arguments += ["-metadata", "creation_time=\(date)"] }
         progress(step, 0)
-        try await tools.run(.ffmpeg, arguments + [url.path], onLine: report(step, of: picture.duration))
+        try await tools.run(.ffmpeg, arguments + [url.path], onLine: report(step, of: pictures.map(\.duration).reduce(0, +)))
     }
 
-    private func vmaf(_ result: Media, _ reference: Media, _ source: Probe) async throws -> Double {
-        let video = source.video
-        let model = Compression.vmafModel(width: video?.width ?? 0, height: video?.height ?? 0)
-        let same = "setpts=PTS-STARTPTS,format=\(video?.is10Bit == true ? "yuv420p10le" : "yuv420p|yuvj420p")"
-        let graph = "[0:V:0]\(same)[a];[1:V:0]\(same)[b];[a][b]libvmaf=shortest=1:n_threads=\(ProcessInfo.processInfo.activeProcessorCount):model=version=\(model)"
+    private func vmafModel(_ source: Probe) -> String {
+        Compression.vmafModel(width: source.video?.width ?? 0, height: source.video?.height ?? 0)
+    }
+
+    /// The score of a file made from `references`, on every `every`th frame.
+    private func vmaf(_ result: URL, _ references: [Media], every: Int, _ source: Probe) async throws -> Double {
+        // Paired by order: both have the same frames, and rounded times would compare some with their neighbour.
+        let same = "settb=1/30,setpts=N,format=\(source.video?.is10Bit == true ? "yuv420p10le" : "yuv420p|yuvj420p")"
+        let graph = "\(Media.joined(references.count)),\(same)[b];[\(references.count):V:0]\(same)[a];[a][b]libvmaf=shortest=1"
+            + ":n_threads=\(ProcessInfo.processInfo.activeProcessorCount):n_subsample=\(every):model=version=\(vmafModel(source))"
         progress(.measure, 0)
         let lines = try await tools.run(
-            .ffmpeg, ["-nostdin", "-v", "info", "-nostats", "-progress", "pipe:1"] + result.input + reference.input + ["-lavfi", graph, "-f", "null", "-"],
-            onLine: report(.measure, of: reference.duration))
+            .ffmpeg, ["-nostdin", "-v", "info", "-nostats", "-progress", "pipe:1"] + references.flatMap(\.input)
+                + ["-noautorotate", "-i", result.path, "-lavfi", graph, "-f", "null", "-"],
+            onLine: report(.measure, of: references.map(\.duration).reduce(0, +)))
         guard let score = lines.lazy.compactMap({ $0.firstMatch(of: /VMAF score: ([\d.]+)/) }).first.flatMap({ Double($0.1) }) else {
             throw SteadyError.toolFailed(.ffmpeg, detail: "no VMAF score")
         }
@@ -313,6 +370,7 @@ private struct ClipExport {
     private func check(_ url: URL, against source: Probe, tags: [String: String], duration: Double, isMixed: Bool) async throws -> Double {
         let made = try await Probe.read(url, tools)
         guard let video = made.video, let original = source.video else { throw SteadyError.badResult("no picture") }
+        guard video.shownSize == original.shownSize else { throw SteadyError.badResult("the picture's shape changed") }
         guard abs(made.duration - duration) < 0.2 else { throw SteadyError.badResult("\(made.duration) s instead of \(duration) s") }
         guard made.audio.count == (isMixed ? 1 : source.audio.count) else { throw SteadyError.badResult("sound is missing") }
         for (audio, before) in zip(made.audio, source.audio) {
@@ -335,7 +393,7 @@ private struct ClipExport {
         try Task.checkCancellation()
         let files = FileManager.default
         var name = clip.name, number = 1
-        while ["mp4", "mov", "json"].contains(where: { files.fileExists(atPath: folder.appending(path: "\(name).\($0)").path) }) {
+        while ["mp4", "mov", "json", result.pathExtension].contains(where: { files.fileExists(atPath: folder.appending(path: "\(name).\($0)").path) }) {
             number += 1
             name = "\(clip.name) \(number)"
         }

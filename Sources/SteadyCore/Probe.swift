@@ -25,6 +25,11 @@ struct Probe: Decodable {
             let parts = (avg_frame_rate ?? "").split(separator: "/").compactMap { Double($0) }
             return parts.count == 2 && parts[1] > 0 ? parts[0] / parts[1] : 0
         }
+        /// As shown, after the rotation the file asks for.
+        var shownSize: [Int] {
+            let turned = Int(side_data_list?.compactMap(\.rotation).first ?? 0) % 180 != 0
+            return turned ? [height ?? 0, width ?? 0] : [width ?? 0, height ?? 0]
+        }
         /// Range, matrix, transfer, primaries; nil where the file does not say.
         var colour: [String?] {
             [color_range, color_space, color_transfer, color_primaries].map { $0 == "unknown" ? nil : $0 }

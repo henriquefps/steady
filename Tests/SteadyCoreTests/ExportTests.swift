@@ -63,11 +63,9 @@ import Testing
         #expect(made.tags["dev.hfps.hoard.compressed"]?.wholeMatch(of: /v1, hevc-vt\d\d, \d{4}-\d\d-\d\d/) != nil)
         #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == recorded)
 
-        // What Steady compressed is left alone the next time.
-        let other = try scratch.folder("again")
-        let again = await Exporter(tools: Machine.tools).export([try Clip(at: url)], defaults: Edits(), to: other)
-        #expect(again == [.skipped(.alreadyCompressed)])
-        #expect(try names(in: other).isEmpty)
+        // What Steady compressed is not compressed again.
+        let again = try await export(Clip(at: url), Edits(), to: scratch.folder("again"))
+        #expect(again.description.copied == .alreadyCompressed)
     }
 
     /// The Sony names itself only in the file next to the clip.
@@ -79,22 +77,79 @@ import Testing
         #expect(try names(in: out) == ["C0001.json", "C0001.mov"])
     }
 
-    @Test func efficientVideoIsSkippedWithItsReason() async throws {
-        let source = scratch.url.appending(path: "small.mp4")
-        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=2", "-c:v", "libx265", "-x265-params", "log-level=error", "-crf", "35", source.path)
-        let state = await Exporter(tools: Machine.tools).export([try Clip(at: source)], defaults: Edits(), to: out)[0]
-        guard case .skipped(.efficientAlready(let bits)) = state else { Issue.record("\(state)"); return }
-        #expect(bits < 0.15)
-        #expect(try names(in: out).isEmpty)
+    /// The selected clip is in the folder all the same: the original, with the reason in its description file.
+    private func expectCopy(of source: URL, isReason: (CopyReason) -> Bool) async throws {
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: source.path)
+        let before = try snapshot(source.deletingLastPathComponent())
+        let store = EditStore(folder: scratch.url.appending(path: "edits")), clip = try Clip(at: source)
+        let state = await Exporter(tools: Machine.tools).export([clip], defaults: Edits(), saved: store, to: out)[0]
+        guard case .exported(let url, let description) = state, let reason = description.copied else { Issue.record("\(state)"); return }
+        #expect(isReason(reason), "\(reason)")
+        #expect(!description.compressed && description.size == clip.size)
+        #expect(url.lastPathComponent == source.lastPathComponent)
+        // Same content and same date.
+        #expect(try snapshot(out)[source.lastPathComponent] == before[source.lastPathComponent])
+        #expect(try snapshot(source.deletingLastPathComponent()) == before)
+        #expect(try String(contentsOf: out.appending(path: clip.name + ".json"), encoding: .utf8).contains("\"copied\""))
+        #expect(try store.record(for: clip).exportedAt != nil)
     }
 
-    @Test(.needsEncoder) func videoThatWouldNotShrinkIsSkippedWithItsReason() async throws {
-        let source = scratch.url.appending(path: "squeezed.mp4")
+    @Test func markedVideoIsCopied() async throws {
+        let source = try scratch.folder("source").appending(path: "A.MP4")
+        try makeClip(source, seconds: 2, marked: true)
+        try await expectCopy(of: source) { $0 == .alreadyCompressed }
+    }
+
+    @Test func efficientVideoIsCopied() async throws {
+        let source = try scratch.folder("source").appending(path: "small.mkv")
+        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=2", "-c:v", "libx265", "-x265-params", "log-level=error", "-crf", "35", source.path)
+        try await expectCopy(of: source) { if case .efficientAlready(let bits) = $0 { bits < 0.15 } else { false } }
+    }
+
+    @Test(.needsEncoder) func videoThatWouldNotShrinkIsCopied() async throws {
+        let source = try scratch.folder("source").appending(path: "squeezed.mp4")
         try makeClip(source, seconds: 3, crf: 45)
-        let state = await Exporter(tools: Machine.tools).export([try Clip(at: source)], defaults: Edits(), to: out)[0]
-        guard case .skipped(.notSmaller(let ratio)) = state else { Issue.record("\(state)"); return }
-        #expect(ratio > 0.8)
+        try await expectCopy(of: source) { if case .notSmaller(let ratio) = $0 { ratio > 0.8 } else { false } }
+    }
+
+    @Test func cancelledCopyLeavesNothing() async throws {
+        let source = scratch.url.appending(path: "A.MP4"), before = try workFolders(for: out)
+        try makeClip(source, seconds: 2, marked: true)
+        let states = await Task { [out] in
+            await Exporter(tools: Machine.tools).export([try! Clip(at: source)], defaults: Edits(), to: out) { _, state in
+                if case .running(.write, let fraction) = state, fraction > 0 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }.value
+        #expect(states == [.cancelled])
         #expect(try names(in: out).isEmpty)
+        #expect(try workFolders(for: out) == before)
+    }
+
+    /// Above 2720 x 1530 pixels a picture is judged for 4K viewing, whichever way it is held.
+    @Test(.needsEncoder, arguments: [("2720x1530", "vmaf_v0.6.1"), ("1530x2720", "vmaf_v0.6.1"), ("2722x1530", "vmaf_4k_v0.6.1"), ("2160x3840", "vmaf_4k_v0.6.1")])
+    func modelFollowsThePictureSize(size: String, model: String) async throws {
+        let source = scratch.url.appending(path: "a.mp4")
+        try makeClip(source, seconds: 0.5, size: size, crf: 1)
+        let result = try await export(Clip(at: source), Edits(), to: out)
+        #expect(result.description.vmafModel == model)
+        #expect(try #require(result.description.vmaf) >= 93)
+    }
+
+    /// Held upright, a camera stores the picture vertical, or as usual with a mark that says to turn it.
+    @Test(.needsEncoder, arguments: [("360x640", 0), ("640x360", 90), ("640x360", 270), ("640x360", 180)])
+    func verticalAndTurnedClipsComeOutUpright(size: String, turn: Int) async throws {
+        for (marked, edits) in [(false, Edits()), (false, Edits(start: 0.5)), (false, Edits(start: 0.5, compress: false)),
+                                (false, Edits(compress: false)), (true, Edits())] {
+            let source = scratch.url.appending(path: "a.mp4")
+            try makeClip(source, seconds: 1.5, size: size, turn: turn, marked: marked)
+            let result = try await export(Clip(at: source), edits, to: out)
+            #expect((result.description.copied != nil) == marked)
+            // FFmpeg turns both as a player does; pictures of different shapes cannot even be compared.
+            let text = try ffmpeg("-i", result.url.path, "-ss", "\(edits.start ?? 0)", "-i", source.path,
+                                  "-lavfi", "[0:v]setpts=PTS-STARTPTS[a];[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr", "-frames:v", "10", "-f", "null", "-")
+            let match = try #require(text.firstMatch(of: /average:(inf|[\d.]+)/))
+            #expect(match.1 == "inf" || Double(match.1)! > 30, "\(size) turned \(turn), \(edits)")
+        }
     }
 
     @Test(.needsEncoder) func sourceIsUntouchedByListingAndExports() async throws {
@@ -232,10 +287,10 @@ import Testing
         #expect(try await probe(result.url).tags["com.apple.quicktime.model"] == "Osmo Pocket 3")
     }
 
-    @Test(.needsClips) func alreadyCompressedRealClipIsSkipped() async throws {
+    @Test(.needsClips) func alreadyCompressedRealClipIsCopied() async throws {
         let clips = try await Source(at: realClips("already-compressed")).clips()
         for state in await Exporter(tools: Machine.tools).export(clips, defaults: Edits(), to: out) {
-            guard case .skipped = state else { Issue.record("\(state)"); return }
+            guard case .exported(_, let description) = state, description.copied != nil else { Issue.record("\(state)"); return }
         }
         #expect(!clips.isEmpty)
     }

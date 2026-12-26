@@ -37,8 +37,9 @@ folder of treated clips at the end, for posting or for a separate editing step d
 | Compress | Re-encodes to HEVC with the recipe in [ADR 0001](adr/0001-engine.md) | **any video**, from any camera |
 | Export | Writes the result to the chosen folder, with the original's date, place and camera | everything |
 
-Compression is a tool of its own: a clip can be only compressed. A video that is already compressed
-below the recipe is left as it is, and Steady says so. With compression off, the export is a high-quality
+Compression is a tool of its own: a clip can be only compressed. **A selected clip always
+ends up in the folder**: one that compressing would not make at least 20 % smaller is copied as it is, and Steady
+says so. With compression off, the export is a high-quality
 file meant to be edited further and compressed once, at the end of that edit.
 
 Each exported clip gets a small description file next to it (source camera, duration, what was done), so
@@ -66,7 +67,7 @@ They show structure, not looks; the looks come from the `hfps-kit` skill's macOS
 | No camera | `sem-camera` | The camera or card appears in the sidebar by itself when connected. While the Mac is locked a card does not mount: the screen says so instead of looking empty |
 | Clips (Sony) | `clipes-sony` | Click selects, dragging selects several, double click opens the clip. "Edited" = the clip has saved edits not exported yet; "Exported" = it has gone out to a folder. The selection bar appears only with a selection, and shows only what applies to that camera. Its switches apply to clips without edits of their own |
 | One clip (Sony) | `clipe-sony` | The strip shows the whole clip; the left handle sets the start, the right one the end; what is outside is dimmed and not exported; a click on the strip moves the video there; "Whole clip" undoes the cut. Holding a key shows the original in place of the stabilized picture. Previous and Next (arrow keys) move between clips |
-| Clips (Pocket 3) | `clipes-pocket-3` | No Stabilize. "Add the camera's sound" is available only for clips recorded with an external microphone, and uses a default volume |
+| Clips (Pocket 3) | `clipes-pocket-3` | No Stabilize. "Add the camera's sound" is available only for clips recorded with an external microphone, and adds it at 35 % |
 | One clip (Pocket 3) | `clipe-pocket-3` | Both volumes are heard live while the clip plays. Without an external microphone in the clip the two controls are absent (there is one sound) |
 | Queue | `fila` | One row per clip: what is being done, how much is left, and the size before and after when done. The queue continues with the window closed. An error stays on its row with a retry, and does not stop the others |
 
