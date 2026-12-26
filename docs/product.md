@@ -2,7 +2,8 @@
 
 Steady treats video clips on a Mac: it reads them from a camera or its card, lets the owner trim them,
 stabilizes them, mixes their audio, compresses them and exports them to a folder. It is not a video
-editor: it does not join clips and has no music, text, transitions or colour treatment. The picture's
+editor: it does not join clips, does not change their format (a vertical clip stays vertical, a horizontal
+one horizontal), and has no music, text, transitions or colour treatment. The picture's
 colour is left as recorded.
 
 ## Who it is for
@@ -73,5 +74,4 @@ The interface is in English and Brazilian Portuguese; the sketch is in Portugues
 
 ## Later
 
-An Android version, once the Mac app satisfies the owner. Crop to vertical or square; slow motion from
-60 or 120 fps clips.
+An Android version, once the Mac app satisfies the owner. Slow motion from 60 or 120 fps clips.
