@@ -56,8 +56,8 @@ The recipe, the same in spirit as hoard-server's (hoard ADR 0025):
 - HEVC, `hvc1` tag; a 10-bit source stays 10-bit; the picture's colour labels are carried over unchanged.
 - Constant quality with `hevc_videotoolbox`: start at `-q:v 60`, measure VMAF against the source, and raise
   the quality by 5 until **VMAF reaches 93** (stop at 75).
-- For a clip longer than 10 s the quality is found on five pieces of 1 s, then the whole clip is encoded.
-  The result is judged on all of a clip up to 15 s, and on five pieces of 2 s of a longer one; if it falls
+- For a clip longer than 10 s, five pieces of 1 s first rule out the steps more than a point short of 93,
+  then the whole clip is encoded. The result is judged on all of a clip up to 15 s, and on five pieces of 2 s of a longer one; if it falls
   short, the whole clip is encoded again at the next step.
 - Audio is copied, except PCM and mixed audio, which become AAC-LC 256k.
 - The original's date, place, camera and other tags are written as QuickTime keys, the camera as
@@ -130,6 +130,15 @@ largest difference was 0.7, and most were under 0.4.
 - Steady depends on two programs it does not control. Each run's result is checked (the file exists, has
   the expected duration and streams), and a new Gyroflow version is accepted only after
   `scripts/levels-check.sh` passes.
-- A stabilized clip is encoded twice (Gyroflow at a high bitrate, then the compression). On the test
-  machine this is still several times faster than real time.
+- A stabilized clip is encoded twice (Gyroflow at a high bitrate, then the compression), and each quality step
+  tried costs an encode and a measurement. Full HD stays faster than real time; a short 4K clip does not. Whole
+  exports, on the test machine:
+
+| Clip | Export | Time | Saved | VMAF |
+|---|---|---|---|---|
+| Full HD, 8.5 s, 58.7 MB | compress | 3.3 s | 90.1 % | 97.7 at q 60 |
+| Full HD, 8.5 s, 58.7 MB | stabilize, compress | 8.2 s | 90.3 % | 98.9 at q 60 |
+| 4K, 12 s, 151 MB | compress | 48 s | 60.7 % | 93.1 at q 70 |
+| 4K, 12 s, 151 MB | stabilize, compress | 60 s | 45.7 % | 94.0 at q 75 |
+| 4K, 96 s, 1.2 GB, read by cable | compress | 91 s | 59 % | 94.2 on samples |
 - The licence of Steady's own code is not bound by Gyroflow's, since Gyroflow runs as a separate program.

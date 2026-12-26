@@ -208,7 +208,8 @@ private struct ClipExport {
     private func compressed(_ picture: Media, _ sound: Media, _ source: Probe, limit: Int64?, in work: URL) async throws -> Result<Encoded, TooBig> {
         let output = work.appending(path: "out.mp4"), sample = work.appending(path: "sample.mp4")
         var steps = Compression.qualities[...]
-        // Finding the quality on short pieces first encodes most clips once. The whole result is still judged below.
+        // Short pieces first rule out the steps that clearly fall short, so most clips are encoded once. They can be a
+        // point off, and one step too many can double the size: the result itself is judged below.
         let trials = Compression.pieces(of: picture, seconds: 1, above: 10)
         while trials.count > 1, steps.count > 1 {
             var total = 0.0
@@ -216,7 +217,7 @@ private struct ClipExport {
                 try await encode(piece, nil, source, quality: steps.first, to: sample, step: .compress)
                 total += try await vmaf(Media(url: sample, start: 0, duration: piece.duration), piece, source)
             }
-            if total / Double(trials.count) >= Compression.vmafTarget { break }
+            if total / Double(trials.count) >= Compression.vmafTarget - 1 { break }
             steps.removeFirst()
         }
         let judged = Compression.pieces(of: picture, seconds: 2, above: 15)

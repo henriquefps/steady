@@ -11,7 +11,10 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   machine could not run and why. CI runs the same command on every pull request. On the owner's Mac run it
   with the real clips and under the shared lock (one heavy job at a time):
   `STEADY_CLIPS_DIR=<folder> lockf -k /tmp/steady-heavy.lock scripts/verify.sh`
-CIPARA
+- CI (GitHub's `macos-26` runner, Homebrew's FFmpeg) covers everything on generated clips, compression with
+  `hevc_videotoolbox` and VMAF and the real `steady` binary included. Only the owner's Mac covers what needs
+  Gyroflow or real clips: stabilization (levels, sound, cut, level horizon), a real Pocket 3 clip, and the
+  already-compressed clip. The size and speed numbers in ADR 0001 are measured by hand, by no test.
 - `scripts/levels-check.sh [path to gyroflow]`: passes grey bars with known levels through Gyroflow's
   exports and prints the levels before and after. Run it before accepting a new Gyroflow version.
 - Real clips for tests are private and live outside the repository, in the folder named by
