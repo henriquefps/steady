@@ -127,8 +127,8 @@ final class Disk {
 /// Not `.fseventsd`, which macOS keeps on every disk.
 func snapshot(_ folder: URL) throws -> [String: String] {
     var files: [String: String] = [:]
-    for path in try run(URL(filePath: "/usr/bin/find"), [folder.path, "-mindepth", "1", "-not", "-path", "*/.fseventsd*"]).split(separator: "\n").map(String.init) {
-        let url = URL(filePath: path)
+    for line in try run(URL(filePath: "/usr/bin/find"), [folder.path, "-mindepth", "1", "-not", "-path", "*/.fseventsd*"]).split(separator: "\n") {
+        let path = String(line.dropFirst(folder.path.count + 1)), url = folder.appending(path: path)
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         let content = attributes[.type] as? FileAttributeType == .typeRegular ? "\(SHA256.hash(data: try Data(contentsOf: url, options: .alwaysMapped)))" : ""
         files[path] = "\((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) \(content)"

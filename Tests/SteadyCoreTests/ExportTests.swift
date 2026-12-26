@@ -88,7 +88,7 @@ import Testing
         #expect(!description.compressed && description.size == clip.size)
         #expect(url.lastPathComponent == source.lastPathComponent)
         // Same content and same date.
-        #expect(try snapshot(out)[source.lastPathComponent] == before[source.lastPathComponent])
+        #expect(try #require(snapshot(out)[source.lastPathComponent]) == #require(before[source.lastPathComponent]))
         #expect(try snapshot(source.deletingLastPathComponent()) == before)
         #expect(try String(contentsOf: out.appending(path: clip.name + ".json"), encoding: .utf8).contains("\"copied\""))
         #expect(try store.record(for: clip).exportedAt != nil)
