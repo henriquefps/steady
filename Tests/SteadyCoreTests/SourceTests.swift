@@ -21,19 +21,25 @@ import Testing
     /// Without an external microphone the clip and the WAV hold the same sound, and there is nothing to mix.
     @Test func pocketClipHasACameraSoundOnlyWithAnExternalMicrophone() async throws {
         let folder = try scratch.folder("card/DCIM/DJI_001")
-        for (name, channels) in [("DJI_20260504100000_0001_D", 1), ("DJI_20260504110000_0002_D", 2), ("DJI_20260504120000_0003_D", 1)] {
-            try makeClip(folder.appending(path: name + ".MP4"), seconds: 1, channels: channels)
+        for (name, sound) in [("DJI_20260504100000_0001_D", "sine=d=1"),
+                              ("DJI_20260504110000_0002_D", "sine=d=1[l];sine=f=700:d=1[r];[l][r]join=channel_layout=stereo"),
+                              ("DJI_20260504120000_0003_D", "sine=d=1"),
+                              ("DJI_20260504120000_0005_D", "sine=f=900:d=1,aformat=channel_layouts=stereo"),
+                              ("DJI_20260504120000_0006_D", "sine=f=500:d=1,aformat=channel_layouts=stereo")] {
+            try makeClip(folder.appending(path: name + ".MP4"), seconds: 1, sound: sound)
             try makeClip(folder.appending(path: name + ".LRF"), seconds: 1)
-            if !name.contains("0003") { try Data().write(to: folder.appending(path: name + ".WAV")) }
+            // 0006 is the camera's own sound with equal channels: the WAV holds it too.
+            let own = name.contains("0006") ? sound : "anoisesrc=d=1:seed=1,aformat=channel_layouts=stereo"
+            if !name.contains("0003") { try ffmpeg("-f", "lavfi", "-i", own, folder.appending(path: name + ".WAV").path) }
         }
         try Data("not a video".utf8).write(to: folder.appending(path: "DJI_20260504130000_0004_D.MP4"))
         let source = try Source(at: scratch.url.appending(path: "card"))
         #expect(source.kind == .dji)
         let clips = try await source.clips()
-        #expect(clips.count == 4)
+        #expect(clips.count == 6)
         var known: [String: Clip] = [:]
         for await clip in Source.details(of: clips, tools: Machine.tools) { known[String(clip.name.suffix(6))] = clip }
-        #expect(known.filter { $0.value.cameraSound != nil }.keys.sorted() == ["0001_D"])
+        #expect(known.filter { $0.value.cameraSound != nil }.keys.sorted() == ["0001_D", "0005_D"])
         #expect(known.filter { !$0.value.isReadable }.keys.sorted() == ["0004_D"])
     }
 

@@ -52,7 +52,7 @@ public struct Source: Identifiable, Codable, Hashable, Sendable {
     public static func details(of clips: [Clip], tools: Tools) -> AsyncStream<Clip> {
         inParallel(clips) { clip in
             var clip = clip
-            do { clip.add(try await Probe.read(clip.url, tools)) } catch { clip.isReadable = false }
+            do { await clip.add(try await Probe.read(clip.url, tools), tools) } catch { clip.isReadable = false }
             return clip
         }
     }

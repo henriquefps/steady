@@ -26,12 +26,12 @@ enum Compression {
         return bits < efficientBitsPerPixel ? .efficientAlready(bitsPerPixel: bits) : nil
     }
 
-    /// Where VMAF is measured: all of a short clip, five pieces of 2 s of a longer one.
-    static func samples(of picture: Media) -> [Media] {
-        guard picture.duration > 15 else { return [picture] }
+    /// Five pieces of a clip longer than `limit`, or all of a shorter one.
+    static func pieces(of picture: Media, seconds: Double, above limit: Double) -> [Media] {
+        guard picture.duration > limit else { return [picture] }
         return (0..<5).map { index in
             let middle = picture.duration * (Double(index) + 0.5) / 5
-            return Media(url: picture.url, start: picture.start + middle - 1, duration: 2)
+            return Media(url: picture.url, start: picture.start + middle - seconds / 2, duration: seconds)
         }
     }
 }

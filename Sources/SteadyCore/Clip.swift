@@ -1,3 +1,4 @@
+import Accelerate
 import CryptoKit
 import Foundation
 
@@ -90,7 +91,7 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         hasMotionData = xml.contains("name=\"Gyroscope\"")
     }
 
-    mutating func add(_ probe: Probe) {
+    mutating func add(_ probe: Probe, _ tools: Tools) async {
         duration = probe.duration
         if let video = probe.video, let w = video.width, let h = video.height {
             let turned = Int(video.side_data_list?.compactMap(\.rotation).first ?? 0) % 180 != 0
@@ -106,10 +107,44 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
             if make != nil || model != nil { camera = Camera(make: make ?? "", model: model ?? "") }
         }
         hasMotionData = probe.streams.contains { $0.codec_tag_string == "rtmd" }
-        if name.hasPrefix("DJI_"), probe.audio.first?.channels == 1 {
-            let wav = url.deletingPathExtension().appendingPathExtension("WAV")
-            if FileManager.default.fileExists(atPath: wav.path) { cameraSound = wav }
+        let wav = url.deletingPathExtension().appendingPathExtension("WAV")
+        if name.hasPrefix("DJI_"), FileManager.default.fileExists(atPath: wav.path), await hasMicrophoneSound(probe, wav, tools) { cameraSound = wav }
+    }
+
+    /// An external microphone's sound is mono, or the same in both channels. The camera's own can also be the same in
+    /// both, and is then told apart by being the WAV's sound as well.
+    private func hasMicrophoneSound(_ probe: Probe, _ wav: URL, _ tools: Tools) async -> Bool {
+        guard let audio = probe.audio.first else { return false }
+        guard audio.channels == 2 else { return audio.channels == 1 }
+        let work = FileManager.default.temporaryDirectory.appending(path: "steady-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        do {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            func samples(_ file: URL, seconds: Double, mix: String) async throws -> [Float] {
+                let output = work.appending(path: "samples")
+                try await tools.run(.ffmpeg, [
+                    "-y", "-nostdin", "-v", "error", "-ss", "\(max(0, probe.duration / 2 - 1))", "-t", "\(seconds)", "-vn", "-i", file.path,
+                    "-map", "0:a:0", "-af", "pan=mono|" + mix, "-ar", "8000", "-f", "f32le", output.path])
+                return try Data(contentsOf: output).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            }
+            guard try await samples(url, seconds: 0.5, mix: "c0=c0-c1").allSatisfy({ abs($0) < 0.001 }) else { return false }
+            let both = "c0=0.5*c0+0.5*c1"
+            return Self.similarity(try await samples(url, seconds: 2, mix: both), try await samples(wav, seconds: 2, mix: both), within: 800) < 0.8
+        } catch {
+            return false
         }
+    }
+
+    /// The best normalized correlation of two sounds when one is shifted by up to `within` samples: 1 is the same sound.
+    private static func similarity(_ a: [Float], _ b: [Float], within: Int) -> Float {
+        let count = min(a.count, b.count) - 2 * within
+        guard count > 0 else { return 1 }
+        let middle = Array(a[within..<within + count]), energy = vDSP.sumOfSquares(middle)
+        return (0...2 * within).map { shift in
+            let other = b[shift..<shift + count]
+            let both = (energy * vDSP.sumOfSquares(other)).squareRoot()
+            return both > 0 ? abs(vDSP.dot(middle, other)) / both : 1
+        }.max() ?? 1
     }
 }
 

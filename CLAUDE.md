@@ -7,8 +7,11 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
 
 ## Commands
 
-- The verify command is not set yet: the first milestone creates the project and records here the one
-  command that builds the app and runs every test, and CI runs the same command.
+- **Verify: `scripts/verify.sh`** builds everything, runs every test, and ends with the list of tests this
+  machine could not run and why. CI runs the same command on every pull request. On the owner's Mac run it
+  with the real clips and under the shared lock (one heavy job at a time):
+  `STEADY_CLIPS_DIR=<folder> lockf -k /tmp/steady-heavy.lock scripts/verify.sh`
+CIPARA
 - `scripts/levels-check.sh [path to gyroflow]`: passes grey bars with known levels through Gyroflow's
   exports and prints the levels before and after. Run it before accepting a new Gyroflow version.
 - Real clips for tests are private and live outside the repository, in the folder named by

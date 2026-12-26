@@ -17,11 +17,14 @@ Steady does not reimplement stabilization or encoding. It runs two programs and 
 - **FFmpeg** (with `hevc_videotoolbox` and `libvmaf`) for trimming, the audio mix, compression and the
   quality measurement.
 
-Where the two are found (installed on the machine, or shipped with the app) is for the first milestone
-to settle; a missing tool is reported in the app with what to install, never as a failed export.
+Both are installed on the Mac, not shipped with Steady. Each program (`ffmpeg`, `ffprobe`, `gyroflow`) is
+looked for at the path the user set, then in `/Applications/Gyroflow.app`, `~/.local/bin`,
+`/opt/homebrew/bin` and `/usr/local/bin`, since an app started from Finder does not get the shell's PATH. An
+FFmpeg without `libvmaf` or `hevc_videotoolbox` does not count as found. A missing tool is reported as such,
+with what to install.
 
-Whether Steady also exposes its tools as a command for scripts and agents is open; the engine is written
-so that the window is only one of its callers, and it is tested without the window.
+The engine is a Swift library, `SteadyCore`, tested without the window. The window and the `steady` command,
+for scripts and agents, are its callers.
 
 ## What was measured
 
@@ -37,6 +40,11 @@ so that the window is only one of its callers, and it is tested without the wind
   `scripts/levels-check.sh` repeats that measurement.
 - Asked to export a project (`--export-project`), Gyroflow writes it next to the source clip. A render
   does not. Steady never asks for a project next to a source on a card.
+- It leaves the transfer label out of its HEVC file unless told (`'encoder_options': '-color_trc bt709'`).
+- A clip without motion data is rendered unchanged, with exit code 0. `--export-metadata 2:<file>` tells in
+  0.3 s whether there is any, so Steady asks before it stabilizes.
+- `trim_ranges_ms` in a preset cuts while rendering; the frame at its end is included. Steady puts cuts on
+  frame boundaries, so Gyroflow's picture and FFmpeg's sound have the same length.
 - The stabilized file's video comes from Gyroflow; its audio is taken from the original, so the Sony's
   PCM sound is encoded once.
 - The DJI Pocket 3 has a gimbal; its clips are not stabilized.
@@ -48,13 +56,22 @@ The recipe, the same in spirit as hoard-server's (hoard ADR 0025):
 - HEVC, `hvc1` tag; a 10-bit source stays 10-bit; the picture's colour labels are carried over unchanged.
 - Constant quality with `hevc_videotoolbox`: start at `-q:v 60`, measure VMAF against the source, and raise
   the quality by 5 until **VMAF reaches 93** (stop at 75).
+- For a clip longer than 10 s the quality is found on five pieces of 1 s, then the whole clip is encoded.
+  The result is judged on all of a clip up to 15 s, and on five pieces of 2 s of a longer one; if it falls
+  short, the whole clip is encoded again at the next step.
 - Audio is copied, except PCM and mixed audio, which become AAC-LC 256k.
-- The original's date and other metadata are carried over (`-map_metadata`).
-- The marker `dev.hfps.hoard.compressed` is written into the file, so hoard-server never compresses it
-  again. Its exact form is in hoard's ADR 0025 ("Marker").
+- The original's date, place, camera and other tags are written as QuickTime keys, the camera as
+  `com.apple.quicktime.make` and `.model`, which hoard-server reads. Steady writes the keys itself: FFmpeg's
+  `use_metadata_tags` also writes a second copy of the date, and readers then see "date;date". The file's
+  modification date is the original's.
+- The marker is one of those keys: `dev.hfps.hoard.compressed` = `v1, hevc-vt<q>, <yyyy-MM-dd>`, so
+  hoard-server never compresses the file again.
 - **Skip** a video that is already below the recipe: one that carries the marker, or an HEVC or AV1
   stream under 0.15 bits per pixel, or one whose result is not at least 20 % smaller (the output is then
-  discarded). Steady says which and why.
+  discarded). Steady says which and why. A clip that is also cut, stabilized or mixed is always exported.
+
+With compression off the file is a `.mov` for further editing: the picture and sound as recorded, Gyroflow's
+150 Mb/s picture when stabilized, or HEVC at `-q:v 85` when only cut (a cut on any frame needs a new encode).
 
 Measured on the owner's clips:
 
@@ -65,7 +82,18 @@ Measured on the owner's clips:
 | 1 × Pocket 3 2.7K, H.264 44 Mb/s | 52 MB | 5.3 MB | 90 % | 93.4 at q 60 | 2.7 s for 9 s |
 
 VMAF used the default model, made for Full HD viewing, which is strict with 4K. Whether 4K clips should be
-judged with the 4K model is open; it would let them compress further.
+judged with the 4K model is open; it would let them compress further. One 4K clip of 12 s (151 MB), both ways:
+
+| Quality | Size | Saved | Default model | 4K model (`vmaf_4k_v0.6.1`) |
+|---|---|---|---|---|
+| q 60 | 10.1 MB | 93.3 % | 87.6 | 92.5 |
+| q 65 | 18.3 MB | 87.9 % | 89.8 | **94.0**: the 4K model stops here |
+| q 70 | 59.3 MB | 60.7 % | **93.1**: the default model stops here | 95.9 |
+
+The model is chosen in one place, `Compression.vmafModel`.
+
+VMAF on five pieces of 2 s against VMAF on the whole clip (nine clips from both cameras, 16 to 373 s): the
+largest difference was 0.7, and most were under 0.4.
 
 ### Audio of the DJI Pocket 3
 

@@ -43,6 +43,9 @@ file meant to be edited further and compressed once, at the end of that edit.
 Each exported clip gets a small description file next to it (source camera, duration, what was done), so
 whoever edits next knows what each file is.
 
+The `steady` command does the same without the window: it lists a camera or folder and exports clips, with
+output a script or an agent can read. It uses saved edits only when told where they are.
+
 ## Rules that never bend
 
 - **Steady only reads from a camera or card.** It never writes to it, renames on it or deletes from it.

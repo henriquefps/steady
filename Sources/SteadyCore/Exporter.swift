@@ -104,7 +104,7 @@ private struct ClipExport {
         else { throw SteadyError.destinationIsSource }
 
         let source = try await Probe.read(clip.url, tools)
-        clip.add(source)
+        await clip.add(source, tools)
         let stabilize = edits.stabilize && (clip.hasMotionData || isOwn)
         if stabilize, !clip.hasMotionData { throw SteadyError.noMotionData }
         let mix = edits.mixesAudio && clip.cameraSound != nil
@@ -117,7 +117,8 @@ private struct ClipExport {
 
         let whole = Media(url: clip.url, start: 0, duration: source.duration)
         let kept = cut ?? whole
-        let sound = mix ? try await mixedSound(of: kept, in: work) : kept
+        // The cut comes after the mix, which aligns the two whole recordings.
+        let sound = mix ? Media(url: try await mixedSound(in: work), start: kept.start, duration: kept.duration) : kept
         let picture = stabilize ? try await stabilized(kept, isCut: cut != nil, source, in: work) : kept
 
         let result: Encoded
@@ -163,8 +164,8 @@ private struct ClipExport {
 
     // MARK: Steps
 
-    /// The two recordings of `kept`, aligned and mixed with the edits' volumes, as a sound that starts at 0.
-    private func mixedSound(of kept: Media, in work: URL) async throws -> Media {
+    /// A stereo file with the whole clip's two recordings, aligned and mixed with the edits' volumes, on its timeline.
+    private func mixedSound(in work: URL) async throws -> URL {
         throw SteadyError.audioMixUnavailable
     }
 
@@ -206,29 +207,30 @@ private struct ClipExport {
 
     private func compressed(_ picture: Media, _ sound: Media, _ source: Probe, limit: Int64?, in work: URL) async throws -> Result<Encoded, TooBig> {
         let output = work.appending(path: "out.mp4"), sample = work.appending(path: "sample.mp4")
-        let samples = Compression.samples(of: picture), isSampled = samples.count > 1
         var steps = Compression.qualities[...]
-        // For a long clip, find the quality on the samples and encode the whole once.
-        while isSampled, steps.count > 1 {
+        // Finding the quality on short pieces first encodes most clips once. The whole result is still judged below.
+        let trials = Compression.pieces(of: picture, seconds: 1, above: 10)
+        while trials.count > 1, steps.count > 1 {
             var total = 0.0
-            for piece in samples {
+            for piece in trials {
                 try await encode(piece, nil, source, quality: steps.first, to: sample, step: .compress)
                 total += try await vmaf(Media(url: sample, start: 0, duration: piece.duration), piece, source)
             }
-            if total / Double(samples.count) >= Compression.vmafTarget { break }
+            if total / Double(trials.count) >= Compression.vmafTarget { break }
             steps.removeFirst()
         }
+        let judged = Compression.pieces(of: picture, seconds: 2, above: 15)
         while let quality = steps.popFirst() {
             try await encode(picture, sound, source, quality: quality, to: output, step: .compress)
             // A higher quality would only be larger.
             if let limit, case let size = try size(of: output), size > limit { return .failure(TooBig(size: size)) }
             var total = 0.0
-            for piece in samples {
+            for piece in judged {
                 total += try await vmaf(Media(url: output, start: piece.start - picture.start, duration: piece.duration), piece, source)
             }
-            let score = total / Double(samples.count)
+            let score = total / Double(judged.count)
             if score >= Compression.vmafTarget || steps.isEmpty {
-                return .success(Encoded(url: output, quality: quality, vmaf: score, sampled: isSampled))
+                return .success(Encoded(url: output, quality: quality, vmaf: score, sampled: judged.count > 1))
             }
         }
         throw SteadyError.badResult("no quality step was tried")

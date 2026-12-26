@@ -81,10 +81,10 @@ final class Scratch {
     }
 }
 
-/// H.264 at a camera's kind of bitrate, with PCM-like steady sound.
-func makeClip(_ url: URL, seconds: Double, channels: Int = 2, crf: Int = 10, minute: Int = 0) throws {
-    try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=\(seconds)", "-f", "lavfi", "-i", "sine=d=\(seconds)",
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "\(crf)", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "\(channels)",
+/// H.264 at a camera's kind of bitrate, with a steady sound.
+func makeClip(_ url: URL, seconds: Double, sound: String? = nil, crf: Int = 10, minute: Int = 0) throws {
+    try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=\(seconds)", "-f", "lavfi", "-i", sound ?? "sine=d=\(seconds)",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "\(crf)", "-pix_fmt", "yuv420p", "-c:a", "aac",
                "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709", "-color_range", "tv",
                "-metadata", "creation_time=2026-05-04T13:0\(minute):00Z", "-f", "mp4", url.path)
 }
