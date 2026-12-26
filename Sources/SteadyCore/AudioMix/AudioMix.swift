@@ -15,9 +15,6 @@ public struct AudioMix: Equatable, Codable, Sendable {
         self.offset = offset
     }
 
-    /// FFmpeg's options for the mixed sound: AAC-LC.
-    public static let encoding = ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"]
-
     /// An FFmpeg filter graph: the clip's audio and the WAV in, one stereo sound as long as the clip's audio
     /// out. Labels are FFmpeg's, as in `filter(clip: "0:a:0", wav: "1:a:0", output: "mix")`.
     public func filter(clip: String, wav: String, output: String) -> String {

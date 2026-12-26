@@ -59,7 +59,7 @@ struct Row: Encodable {
         if let description, let file {
             parts.append("\(bytes(description.originalSize)) to \(bytes(description.size))")
             let did = [description.cut.map { _ in "trimmed" }, description.stabilized ? "stabilized" : nil,
-                       description.audioMixed ? "mixed" : nil, description.vmaf.map { String(format: "compressed, VMAF %.1f", $0) }]
+                       description.audioOffset.map { $0.isMeasured ? "mixed" : "mixed (offset not measured)" }, description.vmaf.map { String(format: "compressed, VMAF %.1f", $0) }]
             parts.append(did.compactMap(\.self).joined(separator: ", "))
             parts.append(file)
         }

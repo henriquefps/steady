@@ -28,6 +28,8 @@ public final class EditStore: Sendable {
         public var edits: Edits?
         public var editedAt: Date?
         public var exportedAt: Date?
+        /// Between the clip's two recordings, once something asked for it.
+        public var audioOffset: AudioOffset?
 
         /// The clip has edits that have not gone out to a folder yet.
         public var hasUnexportedEdits: Bool {
@@ -55,6 +57,15 @@ public final class EditStore: Sendable {
             record.edits = edits
             record.editedAt = edits == nil ? nil : Date()
         }
+    }
+
+    /// The offset between a clip's two recordings: measured the first time, then read. Nil when it has one recording.
+    public func audioOffset(for clip: Clip, tools: Tools) async throws -> AudioOffset? {
+        guard let wav = clip.cameraSound else { return nil }
+        if let known = try record(for: clip).audioOffset { return known }
+        let offset = try await AudioOffset.measure(clip: clip.url, wav: wav, tools: tools)
+        try change(clip) { $0.audioOffset = offset }
+        return offset
     }
 
     func markExported(_ clip: Clip, at date: Date) throws {

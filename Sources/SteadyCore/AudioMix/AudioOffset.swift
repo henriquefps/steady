@@ -29,9 +29,9 @@ public struct AudioOffset: Equatable, Codable, Sendable {
 
     public func at(_ time: Double) -> Double { start + drift * time }
 
-    /// Reads both files with FFmpeg, and writes nothing.
-    public static func measure(clip: URL, wav: URL, ffmpeg: URL) throws -> AudioOffset {
-        measure(microphone: try samples(of: clip, ffmpeg: ffmpeg), camera: try samples(of: wav, ffmpeg: ffmpeg))
+    /// Reads both files whole: about 2 s for 24 minutes on the Mac's disk. `EditStore.audioOffset` keeps the result.
+    public static func measure(clip: URL, wav: URL, tools: Tools) async throws -> AudioOffset {
+        measure(microphone: try await samples(of: clip, tools), camera: try await samples(of: wav, tools))
     }
 
     static let sampleRate = 16_000.0
@@ -86,26 +86,14 @@ public struct AudioOffset: Equatable, Codable, Sendable {
         return (sorted[(sorted.count - 1) / 2] + sorted[sorted.count / 2]) / 2
     }
 
-    private static func samples(of file: URL, ffmpeg: URL) throws -> [Int16] {
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = ffmpeg
-        process.arguments = [
+    private static func samples(of file: URL, _ tools: Tools) async throws -> [Int16] {
+        let output = FileManager.default.temporaryDirectory.appending(path: "steady-\(UUID().uuidString).raw")
+        defer { try? FileManager.default.removeItem(at: output) }
+        try await tools.run(.ffmpeg, [
             "-nostdin", "-v", "error", "-i", file.path, "-map", "0:a:0",
-            "-ac", "1", "-ar", "\(Int(sampleRate))", "-f", "s16le", "-",
-        ]
-        process.standardOutput = output
-        try process.run()
-        let data = try output.fileHandleForReading.readToEnd() ?? Data()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, !data.isEmpty else { throw AudioMixError.unreadable(file) }
-        return data.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+            "-ac", "1", "-ar", "\(Int(sampleRate))", "-f", "s16le", output.path])
+        return try Data(contentsOf: output).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
     }
-}
-
-public enum AudioMixError: Error, Equatable {
-    /// FFmpeg found no sound it could read in this file.
-    case unreadable(URL)
 }
 
 private struct Match {

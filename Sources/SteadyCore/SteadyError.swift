@@ -11,7 +11,6 @@ public enum SteadyError: Error, Equatable, Sendable {
     case destinationIsSource
     case invalidCut
     case noMotionData
-    case audioMixUnavailable
     /// A tool said it succeeded and its file is not what was asked for.
     case badResult(String)
     case fileProblem(String)
@@ -27,7 +26,6 @@ extension SteadyError: CustomStringConvertible {
         case .destinationIsSource: "the destination is on a camera or card, or is the clip's own folder"
         case .invalidCut: "the cut is outside the clip or empty"
         case .noMotionData: "the clip has no motion data to stabilize it with"
-        case .audioMixUnavailable: "mixing the camera's sound is not available yet"
         case .badResult(let detail): "the result is not right: \(detail)"
         case .fileProblem(let detail): detail
         }

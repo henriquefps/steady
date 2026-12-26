@@ -100,8 +100,10 @@ largest difference was 0.7, and most were under 0.4.
 - The camera writes a `.WAV` next to every clip, with the same name: its own microphones, stereo, 48 kHz
   16-bit PCM. With an external microphone connected, the clip's own audio is the microphone (AAC) and the
   WAV is the camera's sound. Without one, both hold the camera's sound, and there is nothing to mix.
-- A mono clip has an external microphone. So does a stereo one whose two channels are identical (one of the
-  63 clips on the card); the camera's own sound differs between left and right.
+- A clip has two sounds to mix when the WAV is there and the clip's audio is mono, or has two identical
+  channels and differs from the WAV (`Clip.hasMicrophoneSound`). Of the 63 clips on the card, 10 are mono and 8
+  have identical channels: 7 of those hold the camera's own sound (similarity 0.97 to 0.99 with the WAV), and
+  only clip 08 a microphone's.
 - The two recordings are **not aligned**, and mixed as they are they echo. The clip's audio is the later one:
   - by exactly 2048 samples (42.67 ms) in all 52 clips without a microphone. That is the size of an AAC
     encoder's start delay, which the camera does not declare in the file;
@@ -152,6 +154,12 @@ which leaves room for what AAC adds; with one at zero, the other comes out sampl
 mono to stereo conversion is 3 dB quieter, so the filter copies the channel instead. Passed through the mix
 and measured again, the nine measured clips have 0.0 to 0.1 ms between the two sounds.
 
+The offset is measured the first time something asks for it and kept with the clip's saved edits
+(`EditStore.audioOffset`), so the window can play both sounds without measuring again. An export reads the same
+value, and its description file has it, with whether it was measured or is the fallback. The export writes the
+whole mix as 24-bit PCM and cuts after that: a compressed file's sound is encoded once, to AAC-LC 256k, and with
+compression off it stays PCM. With Microphone at 100 % and Camera at 0 % the clip's own sound is copied.
+
 ### Cameras as sources
 
 | | Sony ZV-E10 | DJI Pocket 3 |
@@ -160,7 +168,7 @@ and measured again, the nine measured clips have 0.0 to 0.1 ms between the two s
 | Clips | `PRIVATE/M4ROOT/CLIP/<name>.MP4` + `<name>M01.XML` | `DCIM/DJI_001/DJI_<date><time>_<n>_D.MP4` + `.WAV` + `.LRF` |
 | Also there | thumbnails in `M4ROOT/THMBNL`, photos in `DCIM` | `.LRF` = a 720p copy of the clip; thumbnails in `MISC/THM` |
 | Video | H.264 8-bit 4:2:0, Full HD 50 Mb/s or 4K 100 Mb/s | H.264 8-bit 2688 × 1512, about 50 Mb/s |
-| Audio | PCM 16-bit stereo | AAC, mono with an external microphone (seen once as stereo with equal channels), stereo without |
+| Audio | PCM 16-bit stereo | AAC, mono with an external microphone (once as stereo with equal channels), stereo without |
 | Camera named in | the sidecar XML (`Device modelName`) | the clip's `djmd` track |
 | Read speed by cable | 42 MB/s | 37 MB/s (the camera's port is USB 2) |
 

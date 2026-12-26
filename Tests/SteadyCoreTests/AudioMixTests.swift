@@ -1,14 +1,14 @@
 import Foundation
-import SteadyCore
 import Testing
+@testable import SteadyCore
 
 @Suite struct AudioMixOffsetTests {
     @Test(arguments: [-200.0, -120, -43, 0, 20, 64, 137, 200], [15.0, 0, -12])
-    func findsTheOffsetOrSaysItCannot(milliseconds: Double, signalToNoise: Double) throws {
-        let folder = try Folder()
+    func findsTheOffsetOrSaysItCannot(milliseconds: Double, signalToNoise: Double) async throws {
+        let folder = try Scratch()
         let pair = Sounds.pair(
             seconds: 12, offset: milliseconds / 1000, signalToNoise: signalToNoise, seed: UInt64(milliseconds + 900))
-        let offset = try folder.measure(pair)
+        let offset = try await folder.measure(pair)
         if signalToNoise >= 0 { #expect(offset.isMeasured) }
         if offset.isMeasured {
             #expect(abs(offset.start * 1000 - milliseconds) < 1)
@@ -21,7 +21,7 @@ import Testing
     enum Hopeless: CaseIterable { case unrelated, wind, silentMicrophone, hum, veryShort }
 
     @Test(arguments: Hopeless.allCases)
-    func fallsBackWhenTheSoundsCannotTell(_ what: Hopeless) throws {
+    func fallsBackWhenTheSoundsCannotTell(_ what: Hopeless) async throws {
         var random = Random(seed: 5)
         let count = 12 * Sounds.rate
         let noise = { (count: Int, level: Float) in (0..<count).map { _ in random.noise() * level } }
@@ -33,33 +33,22 @@ import Testing
             case .hum: (Sounds.hum(count, late: 64), Sounds.hum(count, late: 0))
             case .veryShort: (noise(300, 0.3), noise(300, 0.3))
             }
-        #expect(try Folder().measure(pair) == .fallback)
+        #expect(try await Scratch().measure(pair) == .fallback)
     }
 
-    @Test func followsAnOffsetThatDrifts() throws {
+    @Test func followsAnOffsetThatDrifts() async throws {
         let pair = Sounds.pair(seconds: 240, offset: 0.070, drift: -40e-6, signalToNoise: 10, seed: 3)
-        let offset = try Folder().measure(pair)
+        let offset = try await Scratch().measure(pair)
         #expect(offset.isMeasured)
         #expect(abs(offset.at(0) - 0.070) < 0.001)
         #expect(abs(offset.at(240) - 0.0604) < 0.001)
     }
 
-    @Test func aFileWithoutSoundIsAnError() throws {
-        let missing = try Folder().url.appending(path: "missing.wav")
-        #expect(throws: AudioMixError.unreadable(missing)) {
-            try AudioOffset.measure(clip: missing, wav: missing, ffmpeg: ffmpeg)
-        }
-    }
-
-    static let clips = ProcessInfo.processInfo.environment["STEADY_CLIPS_DIR"]
-
-    @Test(.enabled(if: clips != nil, "STEADY_CLIPS_DIR is not set"))
-    func measuresTheRealClip() throws {
-        let folder = URL(filePath: Self.clips!).appending(path: "pocket3")
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        let offset = try AudioOffset.measure(
+    @Test(.needsClips) func measuresTheRealClip() async throws {
+        let files = try FileManager.default.contentsOfDirectory(at: realClips("pocket3"), includingPropertiesForKeys: nil)
+        let offset = try await AudioOffset.measure(
             clip: #require(files.first { $0.pathExtension == "MP4" }),
-            wav: #require(files.first { $0.pathExtension == "WAV" }), ffmpeg: ffmpeg)
+            wav: #require(files.first { $0.pathExtension == "WAV" }), tools: Machine.tools)
         #expect(offset.isMeasured)
         #expect(abs(offset.start - 0.0698) < 0.001)
     }
@@ -71,7 +60,7 @@ import Testing
     func bothSoundsLandTogetherAndNothingClips(start: Double, drift: Double) throws {
         let offset = AudioOffset(start: start, drift: drift, isMeasured: true)
         let events = Array(stride(from: 1.0, to: 60, by: 1.5))
-        let folder = try Folder()
+        let folder = try Scratch()
         try folder.write(Sounds.clicks(at: events, seconds: 62), to: "clip.wav", rate: 48_000)
         try folder.write(Sounds.clicks(at: events.map { $0 - offset.at($0) }, seconds: 62), to: "camera.wav", rate: 48_000)
 
@@ -91,7 +80,7 @@ import Testing
     }
 
     @Test func oneVolumeAtZeroLeavesTheOtherUntouched() throws {
-        let folder = try Folder()
+        let folder = try Scratch()
         let speech = (Sounds.speech(seconds: 3, seed: 1), Sounds.speech(seconds: 3, seed: 2))
         try folder.write(speech.0, to: "clip.wav", rate: 48_000)
         try folder.write(speech.1, to: "camera.wav", rate: 48_000)
@@ -106,50 +95,110 @@ import Testing
     }
 }
 
-// MARK: - Generated sounds
-
-private let ffmpeg: URL = {
-    let places = ["\(NSHomeDirectory())/.local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
-    return URL(filePath: places.first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/usr/bin/ffmpeg")
-}()
-
-/// A temporary folder that goes away with the test.
-private final class Folder {
-    let url = FileManager.default.temporaryDirectory.appending(path: "steady-audiomix-\(UUID().uuidString)")
-
-    init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-    deinit { try? FileManager.default.removeItem(at: url) }
-
-    func measure(_ pair: Sounds.Pair) throws -> AudioOffset {
-        try write(pair.microphone, to: "clip.wav", rate: Sounds.rate)
-        try write(pair.camera, to: "camera.wav", rate: Sounds.rate)
-        return try AudioOffset.measure(
-            clip: url.appending(path: "clip.wav"), wav: url.appending(path: "camera.wav"), ffmpeg: ffmpeg)
+/// Through `Exporter`, on a generated Pocket 3 clip.
+@Suite(.serialized) struct AudioMixExportTests {
+    let scratch: Scratch
+    let out: URL
+    init() throws {
+        scratch = try Scratch()
+        out = try scratch.folder("out")
     }
 
+    /// Clicks both microphones hear, over a voice. The cut starts at 2 s.
+    @Test(.needsEncoder) func bothSoundsLandTogetherInACutExport() async throws {
+        let events = [1.0, 2.5, 4, 5.5, 7, 8.5], offset = 0.064
+        func sound(late: Double) -> [Float] {
+            let voice = Sounds.speech(seconds: 11, seed: 4), first = 8_000 + Int(offset * 16_000) - Int(late * 16_000)
+            var sound = Sounds.clicks(at: events.map { $0 - offset + late }, seconds: 10).map { $0 * 0.8 }
+            for i in sound.indices { sound[i] += 0.2 * voice[first + i / 3] }
+            return sound
+        }
+        let clip = try await scratch.pocket3(sound(late: offset), sound(late: 0), rate: 48_000)
+        let card = scratch.file("card"), before = try snapshot(card)
+        let store = EditStore(folder: scratch.file("edits"))
+
+        // The camera alone shows that its sound is there and in its place; together, an echo would be more clicks.
+        for (microphone, camera, compress) in [(0.0, 1.0, true), (1, 1, true), (1, 1, false)] {
+            let edits = Edits(start: 2, end: 8, microphoneVolume: microphone, cameraVolume: camera, compress: compress)
+            let state = await Exporter(tools: Machine.tools).export([clip], defaults: edits, saved: store, to: out)[0]
+            guard case .exported(let url, let description) = state else { Issue.record("\(state)"); return }
+            let sound = try scratch.samples(of: url), clicks = Sounds.onsets(in: sound)
+            #expect(clicks.count == 4)
+            for (click, expected) in zip(clicks, [0.5, 2, 3.5, 5]) { #expect(abs(click - expected) < 0.001) }
+            #expect(sound.map(abs).max()! < 1)
+            #expect(description.audioMixed)
+            #expect(description.audioOffset?.isMeasured == true)
+            #expect(try await probe(url).audio.map(\.codec_name) == [compress ? "aac" : "pcm_s24le"])
+        }
+        #expect(try snapshot(card) == before)
+
+        // Known from now on: asking again needs no tool.
+        let known = try #require(try await store.audioOffset(for: clip, tools: Tools(paths: [:])))
+        #expect(abs(known.start - offset) < 0.001)
+        try store.save(nil, for: clip)
+        #expect(try store.record(for: clip).audioOffset == known)
+    }
+
+    @Test func anOffsetThatCannotBeMeasuredIsSaidInTheDescription() async throws {
+        let clip = try await scratch.pocket3(Sounds.speech(seconds: 6, seed: 1), Sounds.speech(seconds: 6, seed: 2), rate: Sounds.rate)
+        let result = try await export(clip, Edits(cameraVolume: 0.35, compress: false), to: out)
+        #expect(result.description.audioOffset == .fallback)
+    }
+
+    @Test func withoutTheCamerasSoundTheMicrophoneIsCopied() async throws {
+        let clip = try await scratch.pocket3(Sounds.speech(seconds: 3, seed: 1), Sounds.speech(seconds: 3, seed: 2), rate: Sounds.rate)
+        let result = try await export(clip, Edits(compress: false), to: out)
+        func stream(_ url: URL) throws -> Substring? {
+            try ffmpeg("-v", "error", "-i", url.path, "-vn", "-c:a", "copy", "-f", "md5", "-").firstMatch(of: /MD5=\w+/)?.0
+        }
+        #expect(try stream(result.url) == stream(clip.url))
+        #expect(!result.description.audioMixed && result.description.audioOffset == nil)
+    }
+}
+
+// MARK: - Generated sounds
+
+private extension Scratch {
+    func measure(_ pair: Sounds.Pair) async throws -> AudioOffset {
+        try write(pair.microphone, to: "clip.wav", rate: Sounds.rate)
+        try write(pair.camera, to: "camera.wav", rate: Sounds.rate)
+        return try await AudioOffset.measure(clip: file("clip.wav"), wav: file("camera.wav"), tools: Machine.tools)
+    }
+
+    func file(_ name: String) -> URL { url.appending(path: name) }
+
     func write(_ samples: [Float], to name: String, rate: Int) throws {
-        try samples.withUnsafeBytes { Data($0) }.write(to: url.appending(path: "raw"))
-        try run(["-f", "f32le", "-ar", "\(rate)", "-ac", "1", "-i", "raw", "-c:a", "pcm_f32le", name])
+        try samples.withUnsafeBytes { Data($0) }.write(to: file("raw"))
+        try ffmpeg("-f", "f32le", "-ar", "\(rate)", "-ac", "1", "-i", file("raw").path, "-c:a", "pcm_f32le", file(name).path)
     }
 
     /// The left channel of the mix, read back from a file.
     func mix(_ mix: AudioMix, as type: String = "wav") throws -> [Float] {
-        let encoding = type == "wav" ? ["-c:a", "pcm_f32le"] : AudioMix.encoding
-        try run(["-i", "clip.wav", "-i", "camera.wav",
-            "-filter_complex", mix.filter(clip: "0:a:0", wav: "1:a:0", output: "mix"),
-            "-map", "[mix]"] + encoding + ["mix.\(type)"])
-        try run(["-i", "mix.\(type)", "-af", "pan=mono|c0=c0", "-f", "f32le", "raw"])
-        return try Data(contentsOf: url.appending(path: "raw")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        let output = file("mix.\(type)")
+        try ffmpeg("-i", file("clip.wav").path, "-i", file("camera.wav").path,
+                   "-filter_complex", mix.filter(clip: "0:a:0", wav: "1:a:0", output: "mix"),
+                   "-map", "[mix]", "-c:a", type == "wav" ? "pcm_f32le" : "aac", "-b:a", "256k", output.path)
+        return try samples(of: output)
     }
 
-    private func run(_ arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = ffmpeg
-        process.currentDirectoryURL = url
-        process.arguments = ["-nostdin", "-v", "error", "-y"] + arguments
-        try process.run()
-        process.waitUntilExit()
-        try #require(process.terminationStatus == 0)
+    func samples(of sound: URL) throws -> [Float] {
+        try ffmpeg("-i", sound.path, "-vn", "-af", "pan=mono|c0=c0", "-f", "f32le", file("raw").path)
+        return try Data(contentsOf: file("raw")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+    }
+
+    /// A clip as the Pocket 3 leaves it with an external microphone: mono sound inside, the camera's in a stereo WAV.
+    func pocket3(_ microphone: [Float], _ camera: [Float], rate: Int) async throws -> Clip {
+        let name = "DJI_20260504100000_0001_D", card = try folder("card/DCIM/DJI_001")
+        try write(microphone, to: "microphone.wav", rate: rate)
+        try write(camera, to: "camera.wav", rate: rate)
+        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30", "-i", file("microphone.wav").path, "-shortest",
+                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
+                   "-ar", "48000", card.appending(path: name + ".MP4").path)
+        try ffmpeg("-i", file("camera.wav").path, "-af", "pan=stereo|c0=c0|c1=c0", "-ar", "48000", "-c:a", "pcm_s16le",
+                   card.appending(path: name + ".WAV").path)
+        let clips = try await Source(at: url.appending(path: "card")).clips()
+        for await clip in Source.details(of: clips, tools: Machine.tools) { return clip }
+        throw Failed(output: "no clip")
     }
 }
 
