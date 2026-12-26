@@ -18,13 +18,30 @@ Steady only reads from a camera or card, and never changes or deletes an origina
 
 ## Status
 
-In development. Nothing to install yet. The product is defined in [`docs/product.md`](docs/product.md),
+In development. There is no app to install yet; the engine and the `steady` command can be built. The product is defined in [`docs/product.md`](docs/product.md),
 the engine in [`docs/adr/0001-engine.md`](docs/adr/0001-engine.md), and the first screens are sketched in
 [`docs/design/`](docs/design/).
 
 ## Requirements
 
-A Mac with Apple silicon, [Gyroflow](https://gyroflow.xyz) and FFmpeg.
+A Mac with Apple silicon and macOS 26, [Gyroflow](https://gyroflow.xyz) in Applications (only to stabilize),
+and an FFmpeg with `libvmaf` and `hevc_videotoolbox` (`brew install ffmpeg`). Building needs Xcode 26.
+
+## Build and run
+
+```sh
+swift build -c release
+.build/release/steady tools                     # which programs were found, and what is missing
+.build/release/steady cameras                   # the cameras and cards connected now
+.build/release/steady list /Volumes/Untitled
+.build/release/steady export /Volumes/Untitled --to ~/Movies/Day1 --stabilize
+.build/release/steady export clip.MP4 --to ~/Movies/Day1 --start 2 --end 12.5 --no-compress --json
+```
+
+`--json` prints what a script or an agent needs; `steady help` lists every option. The command uses saved
+edits only when `--edits <folder>` names where they are.
+
+`scripts/verify.sh` builds everything and runs every test.
 
 ## License
 
