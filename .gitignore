@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.wav
+*.WAV
+*.LRF
+.claude/orchestration.local.json
+.claude/settings.local.json

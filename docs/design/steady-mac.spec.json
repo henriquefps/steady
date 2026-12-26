@@ -1,0 +1,1507 @@
+{
+ "$schema": "https://designer.hfps.dev/schema/wireframe-spec.schema.json",
+ "version": 1,
+ "name": "Steady (Mac)",
+ "components": [],
+ "screens": [
+  {
+   "name": "Sem câmera",
+   "status": "new",
+   "platform": "desktop",
+   "root": [
+    {
+     "hstack": [
+      {
+       "vstack": [
+        {
+         "sidebar-nav": {
+          "title": "Steady",
+          "items": [
+           "#Câmeras",
+           "#Mac",
+           "Pasta…",
+           "#Trabalho",
+           "Fila"
+          ]
+         }
+        }
+       ],
+       "width": 240
+      },
+      {
+       "vstack": [
+        {
+         "empty-state": {
+          "icon": "lucide:Usb",
+          "title": "Conecte uma câmera",
+          "message": "ou o cartão num leitor",
+          "buttonLabel": "Escolher uma pasta"
+         },
+         "note": "A câmera ou o cartão aparece sozinho na barra lateral ao ser ligado. Com o Mac bloqueado o cartão não monta: a tela diz isso em vez de parecer vazia."
+        }
+       ],
+       "padding": 120
+      }
+     ],
+     "align": "start",
+     "gap": 0
+    }
+   ]
+  },
+  {
+   "name": "Clipes · Sony",
+   "status": "new",
+   "platform": "desktop",
+   "root": [
+    {
+     "hstack": [
+      {
+       "vstack": [
+        {
+         "sidebar-nav": {
+          "title": "Steady",
+          "items": [
+           "#Câmeras",
+           "ZV-E10",
+           "Pocket 3",
+           "#Mac",
+           "Pasta…",
+           "#Trabalho",
+           "Fila"
+          ],
+          "selected": 1
+         },
+         "opens": {
+          "ZV-E10": "Clipes · Sony",
+          "Pocket 3": "Clipes · Pocket 3",
+          "Fila": "Fila"
+         }
+        }
+       ],
+       "width": 240
+      },
+      {
+       "vstack": [
+        {
+         "hstack": [
+          {
+           "hstack": [
+            {
+             "heading": {
+              "text": "ZV-E10",
+              "level": "title"
+             },
+             "width": "hug"
+            },
+            {
+             "text": {
+              "text": "20 clipes · 12 novos",
+              "tone": "muted"
+             },
+             "width": "hug"
+            }
+           ],
+           "gap": 14,
+           "width": "hug"
+          },
+          {
+           "select": {
+            "label": "Salvar em",
+            "value": "Viagem · Dia 1"
+           },
+           "width": 280
+          }
+         ],
+         "justify": "space-between"
+        },
+        {
+         "hstack": [
+          {
+           "chip": {
+            "label": "Novos"
+           }
+          },
+          {
+           "chip": {
+            "label": "Todos",
+            "selected": true
+           }
+          }
+         ]
+        },
+        {
+         "grid": [
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:42",
+                "checked": true
+               }
+              },
+              {
+               "chip": {
+                "label": "Editado",
+                "icon": "lucide:Scissors"
+               },
+               "width": "hug"
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6,
+           "opens": "Clipe · Sony"
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:08",
+                "checked": true
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "1:15",
+                "checked": true
+               }
+              },
+              {
+               "chip": {
+                "label": "Editado",
+                "icon": "lucide:Scissors"
+               },
+               "width": "hug"
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:31",
+                "checked": true
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "2:04",
+                "checked": true
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:10",
+                "checked": false
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:55",
+                "checked": false
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:19",
+                "checked": false
+               }
+              },
+              {
+               "chip": {
+                "label": "Exportado",
+                "icon": "lucide:Check"
+               },
+               "width": "hug"
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          }
+         ],
+         "columns": 4,
+         "gap": 16,
+         "note": "Grade dos clipes do cartão, mais novos primeiro. Clique seleciona, arrastar seleciona vários, duplo clique abre o clipe. Editado = o clipe tem corte ou ajustes guardados, ainda não exportados. Exportado = já saiu para uma pasta. A app só lê o cartão: nunca apaga nem grava nele."
+        },
+        {
+         "hstack": [
+          {
+           "text": {
+            "text": "5 clipes · 1,2 GB"
+           },
+           "width": "hug"
+          },
+          {
+           "toggle": {
+            "label": "Estabilizar",
+            "on": true
+           },
+           "width": 200
+          },
+          {
+           "toggle": {
+            "label": "Comprimir",
+            "on": true
+           },
+           "width": 200
+          },
+          {
+           "button": {
+            "label": "Exportar 5 clipes"
+           },
+           "opens": "Fila"
+          }
+         ],
+         "justify": "space-between",
+         "style": "outline",
+         "radius": "large",
+         "padding": 16,
+         "note": "Barra da seleção: aparece quando há clipes selecionados. Os interruptores valem para os clipes sem ajuste próprio; um clipe editado mantém o que foi guardado nele. Exportar manda todos para a pasta de Salvar em, pela fila. Na Sony: Estabilizar."
+        }
+       ],
+       "gap": 20,
+       "padding": 24
+      }
+     ],
+     "align": "start",
+     "gap": 0
+    }
+   ]
+  },
+  {
+   "name": "Clipe · Sony",
+   "status": "new",
+   "platform": "desktop",
+   "root": [
+    {
+     "hstack": [
+      {
+       "vstack": [
+        {
+         "sidebar-nav": {
+          "title": "Steady",
+          "items": [
+           "#Câmeras",
+           "ZV-E10",
+           "Pocket 3",
+           "#Mac",
+           "Pasta…",
+           "#Trabalho",
+           "Fila"
+          ],
+          "selected": 1
+         },
+         "opens": {
+          "ZV-E10": "Clipes · Sony",
+          "Pocket 3": "Clipes · Pocket 3",
+          "Fila": "Fila"
+         }
+        }
+       ],
+       "width": 240
+      },
+      {
+       "vstack": [
+        {
+         "hstack": [
+          {
+           "button": {
+            "label": "Clipes",
+            "variant": "text",
+            "icon": "lucide:ChevronLeft"
+           },
+           "opens": "Clipes · Sony"
+          },
+          {
+           "heading": {
+            "text": "ZV-E100559",
+            "level": "heading"
+           },
+           "width": "hug"
+          },
+          {
+           "text": {
+            "text": "0:08 · 56 MB · 1080p",
+            "tone": "muted"
+           }
+          }
+         ]
+        },
+        {
+         "hstack": [
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "o clipe, tocando"
+             },
+             "note": "Segurar a tecla O mostra o original, para comparar com o estabilizado."
+            },
+            {
+             "vstack": [
+              {
+               "hstack": [
+                {
+                 "hstack": [
+                  {
+                   "heading": {
+                    "text": "Corte",
+                    "level": "subheading"
+                   },
+                   "width": "hug"
+                  },
+                  {
+                   "text": {
+                    "text": "fica 0:05 de 0:08",
+                    "tone": "muted",
+                    "size": "small"
+                   },
+                   "width": "hug"
+                  }
+                 ],
+                 "gap": 12,
+                 "width": "hug"
+                },
+                {
+                 "button": {
+                  "label": "Clipe inteiro",
+                  "variant": "text"
+                 }
+                }
+               ],
+               "justify": "space-between"
+              },
+              {
+               "hstack": [
+                {
+                 "hstack": [
+                  {
+                   "image": {
+                    "ratio": "16:9",
+                    "subject": "quadro do clipe"
+                   }
+                  }
+                 ],
+                 "repeat": 2,
+                 "gap": 2,
+                 "width": 104
+                },
+                {
+                 "icon": {
+                  "icon": "lucide:GripVertical",
+                  "size": 32
+                 }
+                },
+                {
+                 "hstack": [
+                  {
+                   "image": {
+                    "ratio": "16:9",
+                    "subject": "quadro do clipe"
+                   }
+                  }
+                 ],
+                 "repeat": 7,
+                 "gap": 2
+                },
+                {
+                 "icon": {
+                  "icon": "lucide:GripVertical",
+                  "size": 32
+                 }
+                },
+                {
+                 "hstack": [
+                  {
+                   "image": {
+                    "ratio": "16:9",
+                    "subject": "quadro do clipe"
+                   }
+                  }
+                 ],
+                 "repeat": 2,
+                 "gap": 2,
+                 "width": 104
+                }
+               ],
+               "gap": 4,
+               "style": "outline",
+               "radius": "small",
+               "padding": 6,
+               "note": "Corte: a tira de quadros do clipe inteiro com duas alças. Arrastar a alça da esquerda marca o início, a da direita o fim. Os quadros fora das alças ficam apagados e não são exportados. Clicar na tira leva o vídeo àquele ponto. Sem mexer nas alças, o clipe sai inteiro."
+              },
+              {
+               "hstack": [
+                {
+                 "hstack": [
+                  {
+                   "icon": {
+                    "icon": "lucide:Play"
+                   }
+                  },
+                  {
+                   "text": {
+                    "text": "0:03",
+                    "size": "small"
+                   },
+                   "width": "hug"
+                  }
+                 ],
+                 "width": "hug"
+                },
+                {
+                 "text": {
+                  "text": "início 0:02",
+                  "size": "small",
+                  "tone": "muted"
+                 },
+                 "width": "hug"
+                },
+                {
+                 "text": {
+                  "text": "fim 0:07",
+                  "size": "small",
+                  "tone": "muted"
+                 },
+                 "width": "hug"
+                }
+               ],
+               "justify": "space-between"
+              }
+             ],
+             "gap": 8
+            }
+           ],
+           "gap": 12
+          },
+          {
+           "vstack": [
+            {
+             "toggle": {
+              "label": "Estabilizar",
+              "on": true
+             }
+            },
+            {
+             "toggle": {
+              "label": "Nivelar horizonte",
+              "on": false
+             }
+            },
+            {
+             "divider": {}
+            },
+            {
+             "toggle": {
+              "label": "Comprimir",
+              "on": true
+             }
+            },
+            {
+             "text": {
+              "text": "56 MB → 5 MB",
+              "tone": "muted"
+             }
+            },
+            {
+             "divider": {}
+            },
+            {
+             "hstack": [
+              {
+               "button": {
+                "label": "Anterior",
+                "variant": "secondary",
+                "icon": "lucide:ChevronLeft"
+               },
+               "width": "fill"
+              },
+              {
+               "button": {
+                "label": "Próximo",
+                "icon": "lucide:ChevronRight"
+               },
+               "width": "fill"
+              }
+             ],
+             "gap": 8,
+             "note": "Nada a salvar: corte e ajustes ficam guardados no clipe assim que mudam, e continuam lá ao fechar a app ou desligar a câmera. Anterior e Próximo (setas do teclado) passam de clipe em clipe. A exportação é feita depois, de todos juntos, pela grade."
+            }
+           ],
+           "gap": 14,
+           "width": 320,
+           "style": "outline",
+           "radius": "large",
+           "padding": 20
+          }
+         ],
+         "align": "start",
+         "gap": 24
+        }
+       ],
+       "gap": 20,
+       "padding": 24
+      }
+     ],
+     "align": "start",
+     "gap": 0
+    }
+   ]
+  },
+  {
+   "name": "Clipes · Pocket 3",
+   "status": "new",
+   "platform": "desktop",
+   "root": [
+    {
+     "hstack": [
+      {
+       "vstack": [
+        {
+         "sidebar-nav": {
+          "title": "Steady",
+          "items": [
+           "#Câmeras",
+           "ZV-E10",
+           "Pocket 3",
+           "#Mac",
+           "Pasta…",
+           "#Trabalho",
+           "Fila"
+          ],
+          "selected": 2
+         },
+         "opens": {
+          "ZV-E10": "Clipes · Sony",
+          "Pocket 3": "Clipes · Pocket 3",
+          "Fila": "Fila"
+         }
+        }
+       ],
+       "width": 240
+      },
+      {
+       "vstack": [
+        {
+         "hstack": [
+          {
+           "hstack": [
+            {
+             "heading": {
+              "text": "Pocket 3",
+              "level": "title"
+             },
+             "width": "hug"
+            },
+            {
+             "text": {
+              "text": "63 clipes · 9 novos",
+              "tone": "muted"
+             },
+             "width": "hug"
+            }
+           ],
+           "gap": 14,
+           "width": "hug"
+          },
+          {
+           "select": {
+            "label": "Salvar em",
+            "value": "Viagem · Dia 1"
+           },
+           "width": 280
+          }
+         ],
+         "justify": "space-between"
+        },
+        {
+         "hstack": [
+          {
+           "chip": {
+            "label": "Novos"
+           }
+          },
+          {
+           "chip": {
+            "label": "Todos",
+            "selected": true
+           }
+          }
+         ]
+        },
+        {
+         "grid": [
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:42",
+                "checked": true
+               }
+              },
+              {
+               "chip": {
+                "label": "Editado",
+                "icon": "lucide:Scissors"
+               },
+               "width": "hug"
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6,
+           "opens": "Clipe · Pocket 3"
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:08",
+                "checked": true
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "1:15",
+                "checked": true
+               }
+              },
+              {
+               "chip": {
+                "label": "Editado",
+                "icon": "lucide:Scissors"
+               },
+               "width": "hug"
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:31",
+                "checked": false
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "2:04",
+                "checked": false
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:10",
+                "checked": false
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:55",
+                "checked": false
+               }
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          },
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "quadro do clipe"
+             }
+            },
+            {
+             "hstack": [
+              {
+               "checkbox": {
+                "label": "0:19",
+                "checked": false
+               }
+              },
+              {
+               "chip": {
+                "label": "Exportado",
+                "icon": "lucide:Check"
+               },
+               "width": "hug"
+              }
+             ],
+             "justify": "space-between"
+            }
+           ],
+           "gap": 6
+          }
+         ],
+         "columns": 4,
+         "gap": 16,
+         "note": "Grade dos clipes do cartão, mais novos primeiro. Clique seleciona, arrastar seleciona vários, duplo clique abre o clipe. Editado = o clipe tem corte ou ajustes guardados, ainda não exportados. Exportado = já saiu para uma pasta. A app só lê o cartão: nunca apaga nem grava nele."
+        },
+        {
+         "hstack": [
+          {
+           "text": {
+            "text": "3 clipes · 2,1 GB"
+           },
+           "width": "hug"
+          },
+          {
+           "toggle": {
+            "label": "Somar som da câmera",
+            "on": false
+           },
+           "width": 260
+          },
+          {
+           "toggle": {
+            "label": "Comprimir",
+            "on": true
+           },
+           "width": 200
+          },
+          {
+           "button": {
+            "label": "Exportar 3 clipes"
+           },
+           "opens": "Fila"
+          }
+         ],
+         "justify": "space-between",
+         "style": "outline",
+         "radius": "large",
+         "padding": 16,
+         "note": "Barra da seleção: aparece quando há clipes selecionados. Os interruptores valem para os clipes sem ajuste próprio; um clipe editado mantém o que foi guardado nele. Exportar manda todos para a pasta de Salvar em, pela fila. Na Pocket 3 não há Estabilizar. Somar som da câmera só fica disponível para clipes gravados com microfone externo."
+        }
+       ],
+       "gap": 20,
+       "padding": 24
+      }
+     ],
+     "align": "start",
+     "gap": 0
+    }
+   ]
+  },
+  {
+   "name": "Clipe · Pocket 3",
+   "status": "new",
+   "platform": "desktop",
+   "root": [
+    {
+     "hstack": [
+      {
+       "vstack": [
+        {
+         "sidebar-nav": {
+          "title": "Steady",
+          "items": [
+           "#Câmeras",
+           "ZV-E10",
+           "Pocket 3",
+           "#Mac",
+           "Pasta…",
+           "#Trabalho",
+           "Fila"
+          ],
+          "selected": 2
+         },
+         "opens": {
+          "ZV-E10": "Clipes · Sony",
+          "Pocket 3": "Clipes · Pocket 3",
+          "Fila": "Fila"
+         }
+        }
+       ],
+       "width": 240
+      },
+      {
+       "vstack": [
+        {
+         "hstack": [
+          {
+           "button": {
+            "label": "Clipes",
+            "variant": "text",
+            "icon": "lucide:ChevronLeft"
+           },
+           "opens": "Clipes · Pocket 3"
+          },
+          {
+           "heading": {
+            "text": "DJI_0058",
+            "level": "heading"
+           },
+           "width": "hug"
+          },
+          {
+           "text": {
+            "text": "0:45 · 226 MB · 2,7K",
+            "tone": "muted"
+           }
+          }
+         ]
+        },
+        {
+         "hstack": [
+          {
+           "vstack": [
+            {
+             "image": {
+              "ratio": "16:9",
+              "subject": "o clipe, tocando"
+             },
+             "note": "Os dois volumes tocam ao vivo enquanto o clipe toca. Sem microfone externo no clipe, os dois controles somem (só há um som)."
+            },
+            {
+             "vstack": [
+              {
+               "hstack": [
+                {
+                 "hstack": [
+                  {
+                   "heading": {
+                    "text": "Corte",
+                    "level": "subheading"
+                   },
+                   "width": "hug"
+                  },
+                  {
+                   "text": {
+                    "text": "fica 0:32 de 0:45",
+                    "tone": "muted",
+                    "size": "small"
+                   },
+                   "width": "hug"
+                  }
+                 ],
+                 "gap": 12,
+                 "width": "hug"
+                },
+                {
+                 "button": {
+                  "label": "Clipe inteiro",
+                  "variant": "text"
+                 }
+                }
+               ],
+               "justify": "space-between"
+              },
+              {
+               "hstack": [
+                {
+                 "hstack": [
+                  {
+                   "image": {
+                    "ratio": "16:9",
+                    "subject": "quadro do clipe"
+                   }
+                  }
+                 ],
+                 "repeat": 2,
+                 "gap": 2,
+                 "width": 104
+                },
+                {
+                 "icon": {
+                  "icon": "lucide:GripVertical",
+                  "size": 32
+                 }
+                },
+                {
+                 "hstack": [
+                  {
+                   "image": {
+                    "ratio": "16:9",
+                    "subject": "quadro do clipe"
+                   }
+                  }
+                 ],
+                 "repeat": 7,
+                 "gap": 2
+                },
+                {
+                 "icon": {
+                  "icon": "lucide:GripVertical",
+                  "size": 32
+                 }
+                },
+                {
+                 "hstack": [
+                  {
+                   "image": {
+                    "ratio": "16:9",
+                    "subject": "quadro do clipe"
+                   }
+                  }
+                 ],
+                 "repeat": 2,
+                 "gap": 2,
+                 "width": 104
+                }
+               ],
+               "gap": 4,
+               "style": "outline",
+               "radius": "small",
+               "padding": 6,
+               "note": "Corte: a tira de quadros do clipe inteiro com duas alças. Arrastar a alça da esquerda marca o início, a da direita o fim. Os quadros fora das alças ficam apagados e não são exportados. Clicar na tira leva o vídeo àquele ponto. Sem mexer nas alças, o clipe sai inteiro."
+              },
+              {
+               "hstack": [
+                {
+                 "hstack": [
+                  {
+                   "icon": {
+                    "icon": "lucide:Play"
+                   }
+                  },
+                  {
+                   "text": {
+                    "text": "0:03",
+                    "size": "small"
+                   },
+                   "width": "hug"
+                  }
+                 ],
+                 "width": "hug"
+                },
+                {
+                 "text": {
+                  "text": "início 0:06",
+                  "size": "small",
+                  "tone": "muted"
+                 },
+                 "width": "hug"
+                },
+                {
+                 "text": {
+                  "text": "fim 0:38",
+                  "size": "small",
+                  "tone": "muted"
+                 },
+                 "width": "hug"
+                }
+               ],
+               "justify": "space-between"
+              }
+             ],
+             "gap": 8
+            }
+           ],
+           "gap": 12
+          },
+          {
+           "vstack": [
+            {
+             "slider": {
+              "label": "Microfone",
+              "value": 100
+             }
+            },
+            {
+             "slider": {
+              "label": "Câmera",
+              "value": 35
+             }
+            },
+            {
+             "divider": {}
+            },
+            {
+             "toggle": {
+              "label": "Comprimir",
+              "on": true
+             }
+            },
+            {
+             "text": {
+              "text": "226 MB → 22 MB",
+              "tone": "muted"
+             }
+            },
+            {
+             "divider": {}
+            },
+            {
+             "hstack": [
+              {
+               "button": {
+                "label": "Anterior",
+                "variant": "secondary",
+                "icon": "lucide:ChevronLeft"
+               },
+               "width": "fill"
+              },
+              {
+               "button": {
+                "label": "Próximo",
+                "icon": "lucide:ChevronRight"
+               },
+               "width": "fill"
+              }
+             ],
+             "gap": 8,
+             "note": "Nada a salvar: corte e ajustes ficam guardados no clipe assim que mudam, e continuam lá ao fechar a app ou desligar a câmera. Anterior e Próximo (setas do teclado) passam de clipe em clipe. A exportação é feita depois, de todos juntos, pela grade."
+            }
+           ],
+           "gap": 14,
+           "width": 320,
+           "style": "outline",
+           "radius": "large",
+           "padding": 20
+          }
+         ],
+         "align": "start",
+         "gap": 24
+        }
+       ],
+       "gap": 20,
+       "padding": 24
+      }
+     ],
+     "align": "start",
+     "gap": 0
+    }
+   ]
+  },
+  {
+   "name": "Fila",
+   "status": "new",
+   "platform": "desktop",
+   "root": [
+    {
+     "hstack": [
+      {
+       "vstack": [
+        {
+         "sidebar-nav": {
+          "title": "Steady",
+          "items": [
+           "#Câmeras",
+           "ZV-E10",
+           "Pocket 3",
+           "#Mac",
+           "Pasta…",
+           "#Trabalho",
+           "Fila"
+          ],
+          "selected": 4
+         },
+         "opens": {
+          "ZV-E10": "Clipes · Sony",
+          "Pocket 3": "Clipes · Pocket 3",
+          "Fila": "Fila"
+         }
+        }
+       ],
+       "width": 240
+      },
+      {
+       "vstack": [
+        {
+         "hstack": [
+          {
+           "heading": {
+            "text": "Fila",
+            "level": "title"
+           },
+           "width": "hug"
+          },
+          {
+           "text": {
+            "text": "3 de 8 · faltam 4 min",
+            "tone": "muted"
+           }
+          },
+          {
+           "hstack": [
+            {
+             "button": {
+              "label": "Pausar",
+              "variant": "secondary"
+             }
+            },
+            {
+             "button": {
+              "label": "Abrir pasta",
+              "variant": "secondary",
+              "icon": "lucide:FolderOpen"
+             }
+            }
+           ],
+           "width": "hug"
+          }
+         ],
+         "justify": "space-between"
+        },
+        {
+         "vstack": [
+          {
+           "hstack": [
+            {
+             "image": {
+              "ratio": "16:9"
+             },
+             "width": 120
+            },
+            {
+             "text": {
+              "text": "ZV-E100559"
+             },
+             "width": 220
+            },
+            {
+             "text": {
+              "text": "56 → 5 MB",
+              "tone": "muted"
+             },
+             "width": "hug"
+            },
+            {
+             "icon": {
+              "icon": "lucide:Check"
+             }
+            }
+           ],
+           "justify": "space-between",
+           "style": "outline",
+           "radius": "small",
+           "padding": 12
+          },
+          {
+           "hstack": [
+            {
+             "image": {
+              "ratio": "16:9"
+             },
+             "width": 120
+            },
+            {
+             "text": {
+              "text": "ZV-E100560"
+             },
+             "width": 220
+            },
+            {
+             "text": {
+              "text": "68 → 9 MB",
+              "tone": "muted"
+             },
+             "width": "hug"
+            },
+            {
+             "icon": {
+              "icon": "lucide:Check"
+             }
+            }
+           ],
+           "justify": "space-between",
+           "style": "outline",
+           "radius": "small",
+           "padding": 12
+          },
+          {
+           "hstack": [
+            {
+             "image": {
+              "ratio": "16:9"
+             },
+             "width": 120
+            },
+            {
+             "text": {
+              "text": "ZV-E100561"
+             },
+             "width": 220
+            },
+            {
+             "progress": {
+              "label": "Estabilizando",
+              "value": 62
+             },
+             "width": 360
+            }
+           ],
+           "justify": "space-between",
+           "style": "outline",
+           "radius": "small",
+           "padding": 12
+          },
+          {
+           "hstack": [
+            {
+             "image": {
+              "ratio": "16:9"
+             },
+             "width": 120
+            },
+            {
+             "text": {
+              "text": "DJI_0058"
+             },
+             "width": 220
+            },
+            {
+             "progress": {
+              "label": "Na fila",
+              "value": 0
+             },
+             "width": 360
+            }
+           ],
+           "justify": "space-between",
+           "style": "outline",
+           "radius": "small",
+           "padding": 12
+          },
+          {
+           "hstack": [
+            {
+             "image": {
+              "ratio": "16:9"
+             },
+             "width": 120
+            },
+            {
+             "text": {
+              "text": "DJI_0059"
+             },
+             "width": 220
+            },
+            {
+             "progress": {
+              "label": "Na fila",
+              "value": 0
+             },
+             "width": 360
+            }
+           ],
+           "justify": "space-between",
+           "style": "outline",
+           "radius": "small",
+           "padding": 12
+          }
+         ],
+         "gap": 8,
+         "note": "Uma linha por clipe: o que está sendo feito e quanto falta; pronto mostra o tamanho antes e depois. A fila continua com a janela fechada. Um erro fica na linha do clipe, com Tentar de novo, e não para os outros."
+        }
+       ],
+       "gap": 20,
+       "padding": 24
+      }
+     ],
+     "align": "start",
+     "gap": 0
+    }
+   ]
+  }
+ ]
+}
