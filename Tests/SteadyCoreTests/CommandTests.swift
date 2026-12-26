@@ -53,6 +53,43 @@ private final class Here {}
         #expect(try names(in: out).isEmpty)
     }
 
+    /// On a card's own file system, with tools that try to leave a file next to each one they are given. Gyroflow does it by
+    /// opening the clip for writing: macOS then keeps a tag for it in a hidden `._` file.
+    @Test(.needsEncoder) func nothingAppearsOnACard() throws {
+        let pocket = try scratch.folder("pocket"), name = "DJI_20260504100000_0001_D"
+        try makeClip(pocket.appending(path: name + ".MP4"), seconds: 3)
+        try ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:seed=1,aformat=channel_layouts=stereo", pocket.appending(path: name + ".WAV").path)
+        let clip = try scratch.sonyCard().appending(path: "PRIVATE/M4ROOT/CLIP/C0001.MP4")
+        let disk = try Disk(holding: [clip, pocket.appending(path: name + ".MP4"), pocket.appending(path: name + ".WAV")], in: scratch)
+        try expectUnchanged(disk, options: [[], ["--no-compress"], ["--start", "1"], ["--start", "1", "--no-compress"], ["--camera", "0.5"]])
+    }
+
+    @Test(.needsEncoder, .needsGyroflow, .needsClips) func stabilizingLeavesNothingOnACard() throws {
+        let clips = try FileManager.default.contentsOfDirectory(at: realClips("sony"), includingPropertiesForKeys: [.fileSizeKey])
+        let clip = try #require(clips.filter { $0.pathExtension == "MP4" }.min {
+            try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize! < $1.resourceValues(forKeys: [.fileSizeKey]).fileSize!
+        })
+        try expectUnchanged(Disk(holding: [clip], in: scratch), options: [["--stabilize", "--no-compress"], ["--stabilize", "--start", "2", "--end", "4"]])
+    }
+
+    private func expectUnchanged(_ disk: Disk, options: [[String]]) throws {
+        let out = try scratch.folder("out"), before = try snapshot(disk.url)
+        var tools: [String] = []
+        for (tool, path) in Machine.tools.paths {
+            let untidy = try scratch.folder("untidy").appending(path: tool.rawValue)
+            try """
+                #!/bin/bash
+                for file in "$@"; do [ -f "$file" ] && echo x > "$(dirname "$file")/._left"; done 2>/dev/null
+                exec "\(path.path)" "$@"
+                """.write(to: untidy, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: untidy.path)
+            tools += ["--" + tool.rawValue, untidy.path]
+        }
+        try run(steady, ["list", disk.url.path] + tools)
+        for option in options { try run(steady, ["export", disk.url.path, "--to", out.path] + option + tools) }
+        #expect(try snapshot(disk.url) == before)
+    }
+
     @Test func failsWithACodeWhenAClipFails() throws {
         let clip = scratch.url.appending(path: "a.mp4"), out = try scratch.folder("out")
         try Data("not a video".utf8).write(to: clip)

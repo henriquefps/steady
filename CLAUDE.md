@@ -27,8 +27,8 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
 ## Rules
 
 - **Never write to a camera or card**: no file, no rename, no delete, no project or cache next to a clip.
-  Every tool's output and every saved edit goes to the Mac. A test checks that the source folder is
-  byte-for-byte the same after a treatment.
+  Every tool's output and every saved edit goes to the Mac. Tools run through `Tools.run`, where the system lets
+  them write only in the work folder. A test checks that a card's file system is the same after every kind of export.
 - **Never change or delete an original.** An export is a new file in another folder; a failed or
   cancelled export leaves no half-written file with the final name.
 - **Never commit a real clip, a frame of one, or anything read from the owner's cards** (names of places,

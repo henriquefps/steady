@@ -38,8 +38,13 @@ for scripts and agents, are its callers.
   come out at 169…44 for a limited-range clip, in 1.6.3 and 1.7.1. The HEVC export, and ProRes with
   `'use_gpu': false`, keep the levels exactly, for limited- and full-range sources.
   `scripts/levels-check.sh` repeats that measurement.
-- Asked to export a project (`--export-project`), Gyroflow writes it next to the source clip. A render
-  does not. Steady never asks for a project next to a source on a card.
+- Asked to export a project (`--export-project`), Gyroflow writes it next to the source clip.
+- Given a clip, Gyroflow 1.7.1 also opens it for writing, to make a bookmark of it, even when only asked for its motion
+  data. On a card macOS then leaves a hidden 4 KB `._<clip>` file next to it. So **every program runs under
+  `sandbox-exec` and can write only in Steady's temporary work folder** (and `/dev`); Gyroflow's picture and motion data
+  are the same, bit for bit. Apple marks `sandbox-exec` as deprecated: on a macOS without it no program runs and every
+  export fails, rather than run unprotected.
+- Foundation leaves `._` files out of its listings, so only `find` or `ls` shows whether a card was written to.
 - It leaves the transfer label out of its HEVC file unless told (`'encoder_options': '-color_trc bt709'`).
 - A clip without motion data is rendered unchanged, with exit code 0. `--export-metadata 2:<file>` tells in
   0.3 s whether there is any, so Steady asks before it stabilizes.
