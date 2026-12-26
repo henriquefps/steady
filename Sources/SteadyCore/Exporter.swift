@@ -33,7 +33,7 @@ public struct ExportDescription: Codable, Equatable, Sendable {
     public var compressed: Bool
     /// Set when compressing had nothing to gain: the file is the original, byte for byte, under its own extension.
     public var copied: CopyReason?
-    /// The encoder's constant quality (51 to 74), when compressed.
+    /// The encoder's constant quality (60 to 74), when compressed.
     public var quality: Int?
     public var vmaf: Double?
     /// The model VMAF was measured with; scores of different models do not compare.
@@ -281,8 +281,8 @@ private struct ClipExport {
         let output = work.appending(path: "out.mp4")
         let width = source.video?.width ?? 0, height = source.video?.height ?? 0
         let is4K = Compression.is4K(width: width, height: height)
-        let steps = Compression.qualities(width: width, height: height)
-        var at = steps.firstIndex(of: 60) ?? 0
+        let steps = Compression.qualities
+        var at = 0
         // Encoding a whole 4K or long clip at each quality would take several times its duration: short pieces choose it.
         if is4K || picture.duration > 10 {
             let sample = work.appending(path: "sample.mp4"), pieces = Compression.pieces(of: picture)

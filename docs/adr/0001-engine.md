@@ -57,9 +57,11 @@ The recipe, the same in spirit as hoard-server's (hoard ADR 0025):
 - Constant quality with `hevc_videotoolbox`: the lowest `-q:v` at which **VMAF reaches 93**, up to 74. The model is
   hoard-server's choice: `vmaf_4k_v0.6.1` above 2720 × 1530 pixels, the default one up to there, whichever way the
   picture is held. Each result's description file names it.
-- **The encoder has steps**: 51, 53, 55, 57, 60, 62, 64, 66, 68, 70, 72, 74. A value between two of them makes the
+- **The encoder has steps**: from 60 up they are 60, 62, 64, 66, 68, 70, 72, 74. A value between two of them makes the
   same file as one of them. Near the target a step is worth 0.73 to 0.81 of VMAF, and in 4K up to twice the size.
-  Full HD and 2.7K start at 60 and do not go under it; 4K goes down to 51 when the score allows.
+- **No picture size goes under q 60**, 4K included. A 4K clip at q 53 scored 93.4 with the 4K model, and seen by eye at
+  full size it had visibly lost fine detail that q 60 keeps. The model does not punish that loss, so the score alone
+  cannot decide down there.
 - **The step is chosen on five pieces of 1 s**, joined, for every 4K clip and for others longer than 10 s. One or two
   measurements are usually enough, since the rest follows from what a step is worth. Then the whole clip is encoded.
 - **The result is judged over its whole length**: every frame up to 15 s, every fifth frame of a longer clip, which
@@ -93,8 +95,8 @@ The Sony card's 4K clips and two Full HD ones, exported by Steady, compress only
 
 | Clip | Before | After | `q` | VMAF, 4K model |
 |---|---|---|---|---|
-| 4K, 4.5 s | 58.7 MB | 2.5 MB | 55 | 93.6 |
-| 4K, 6.5 s | 83.9 MB | 4.9 MB | 53 | 93.4 |
+| 4K, 4.5 s | 58.7 MB | 3.7 MB | 60 | 95.2 |
+| 4K, 6.5 s | 83.9 MB | 8.1 MB | 60 | 95.9 |
 | 4K, 10 s | 130 MB | 6.5 MB | 60 | 93.6 |
 | 4K, 12 s | 151 MB | 13.2 MB | 62 | 93.3 |
 | 4K, 16.5 s | 209.7 MB | 11.8 MB | 60 | 93.2 |

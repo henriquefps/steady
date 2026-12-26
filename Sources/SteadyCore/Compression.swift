@@ -3,10 +3,9 @@ import Foundation
 /// The recipe of ADR 0001: HEVC at the lowest quality that VMAF accepts.
 enum Compression {
     static let markerKey = "dev.hfps.hoard.compressed"
-    /// The encoder's real steps: a value between two of them makes the same file as one of them. Only 4K may go under 60.
-    static func qualities(width: Int, height: Int) -> [Int] {
-        (is4K(width: width, height: height) ? [51, 53, 55, 57] : []) + [60, 62, 64, 66, 68, 70, 72, 74]
-    }
+    /// The encoder's real steps: a value between two of them makes the same file as one of them. None is under 60, where
+    /// fine detail is lost that VMAF does not punish.
+    static let qualities = [60, 62, 64, 66, 68, 70, 72, 74]
     static let vmafTarget = 93.0
     static let largestResult = 0.8
     static let efficientBitsPerPixel = 0.15
