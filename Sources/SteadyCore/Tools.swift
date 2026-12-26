@@ -22,6 +22,8 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
 
 public struct Tools: Sendable {
     public var paths: [Tool: URL]
+    /// The one folder a tool may write in; none by default.
+    var workFolder: URL?
 
     /// Uses exactly these programs, without looking for others.
     public init(paths: [Tool: URL]) { self.paths = paths }
@@ -45,11 +47,16 @@ public struct Tools: Sendable {
         return url
     }
 
-    /// Runs a tool to its end and returns its output lines.
+    /// Runs a tool to its end and returns its output lines. The system stops it from writing anywhere but in `workFolder`,
+    /// so that no program, in any version, can leave something on a camera. Without `sandbox-exec` nothing runs.
     @discardableResult
     func run(_ tool: Tool, _ arguments: [String], errors: Bool = true,
              onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
-        let result = try await ToolRun(url(tool), arguments, errors: errors, onLine: onLine).result()
+        let sandbox = URL(filePath: "/usr/bin/sandbox-exec")
+        // The rules see real paths only: /private/tmp, not /tmp.
+        let work = try workFolder?.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath ?? "/dev"
+        let rules = "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"/dev\") (subpath (param \"WORK\")))"
+        let result = try await ToolRun(sandbox, ["-D", "WORK=" + work, "-p", rules, url(tool).path] + arguments, errors: errors, onLine: onLine).result()
         try Task.checkCancellation()
         guard result.status == 0 else {
             // ffmpeg's `key=value` progress says nothing about the failure.
@@ -62,9 +69,8 @@ public struct Tools: Sendable {
     private static func isUsable(_ tool: Tool, at url: URL) async -> Bool {
         guard FileManager.default.isExecutableFile(atPath: url.path) else { return false }
         guard tool == .ffmpeg else { return true }
-        let only = Tools(paths: [.ffmpeg: url])
-        guard let filters = try? await only.run(.ffmpeg, ["-hide_banner", "-filters"]),
-              let encoders = try? await only.run(.ffmpeg, ["-hide_banner", "-encoders"]) else { return false }
+        func lists(_ what: String) async -> [String] { (try? await ToolRun(url, ["-hide_banner", what], errors: true) { _ in }.result().lines) ?? [] }
+        let filters = await lists("-filters"), encoders = await lists("-encoders")
         return filters.contains { $0.contains(" libvmaf ") } && encoders.contains { $0.contains(" hevc_videotoolbox ") }
     }
 }
