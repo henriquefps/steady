@@ -1,3 +1,5 @@
+<img src="docs/img/icon.svg" width="96" alt="">
+
 # Steady
 
 Steady treats video clips on a Mac. Connect a camera or its card, go through the clips, and export them
