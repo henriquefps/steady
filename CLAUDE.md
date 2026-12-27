@@ -25,6 +25,8 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   uses the owner's own edits. Open it with `open -g`, so that it does not take his keyboard.
 - Colours and icons are generated: `scripts/theme/convert_theme.py --palette graphite --out App/Theme/HfpsTokens.swift`
   and `scripts/icons/generate_icons.py --names scripts/icons/icons.txt --out App/Theme/PhosphorIcons.swift`.
+  The app icon is `App/AppIcon.icon` (Icon Composer; its layers are the SVGs inside). macOS 26 puts an older `.appiconset`
+  in a grey frame.
 - `scripts/levels-check.sh [path to gyroflow]`: passes grey bars with known levels through Gyroflow's
   exports and prints the levels before and after. Run it before accepting a new Gyroflow version.
 - Real clips for tests are private and live outside the repository, in the folder named by
