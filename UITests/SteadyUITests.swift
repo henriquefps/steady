@@ -125,6 +125,8 @@ final class SteadyUITests: XCTestCase {
         app.buttons["Whole clip"].click()
         expect(kept, "value == '0:03.0 of 0:03.0'")
         app.typeKey(.escape, modifierFlags: [])
+        expect(kept, "exists == false")
+        expect(clip(3), "isHittable == true")
         // Put back as it was, it has no edits of its own.
         XCTAssertFalse(clip(1).label.hasSuffix("Edited"))
         XCTAssertFalse(clip(2).label.hasSuffix("Edited"))
