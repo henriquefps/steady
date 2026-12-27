@@ -321,6 +321,10 @@ import Testing
             try ffmpeg("-v", "error", "-i", url.path, "-vn", "-c:a", "pcm_s16le", "-f", "md5", "-").firstMatch(of: /MD5=\w+/)?.0
         }
         #expect(try sound(editable.url) == sound(clip.url))
+        // Stabilizing alone does not make the file bigger.
+        let size = Double(editable.description.size) / Double(clip.size)
+        print("stabilized without compression: \(size) of the original's size")
+        #expect((0.8...1.1).contains(size))
         #expect(try await probe(compressed.url).audio.count == 1)
         #expect(try await probe(compressed.url).videoBitRate <= probe(clip.url).videoBitRate / 2)
         #expect(abs(cut.description.duration - 3) < 0.04)

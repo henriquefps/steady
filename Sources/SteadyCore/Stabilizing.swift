@@ -10,8 +10,9 @@ extension Tools {
     }
 
     /// Writes a clip's stabilized picture, without sound, to a file in the work folder. Gyroflow smooths and zooms over the kept
-    /// part alone, so another cut is another movement and another crop.
-    func stabilize(_ kept: Media, isCut: Bool, _ source: Probe, levelHorizon: Bool, small: Small? = nil, to url: URL,
+    /// part alone, so another cut is another movement and another crop. `bitRate` is far over any camera's unless told, for a picture that
+    /// is encoded once more.
+    func stabilize(_ kept: Media, isCut: Bool, _ source: Probe, levelHorizon: Bool, bitRate: Double = 150_000_000, small: Small? = nil, to url: URL,
                    progress: @escaping @Sendable (Double) -> Void) async throws {
         // Without motion data Gyroflow still renders, and still says it succeeded.
         let motion = url.deletingLastPathComponent().appending(path: "motion.json")
@@ -22,7 +23,7 @@ extension Tools {
         }
         try FileManager.default.removeItem(at: motion)
 
-        var output: [String: Any] = ["codec": "H.265/HEVC", "bitrate": 150, "use_gpu": true, "audio": false, "output_path": url.path]
+        var output: [String: Any] = ["codec": "H.265/HEVC", "bitrate": bitRate / 1_000_000, "use_gpu": true, "audio": false, "output_path": url.path]
         var options: [String] = []
         // Gyroflow leaves this one label out.
         if let transfer = source.video?.colour[2] { options.append("-color_trc \(transfer)") }

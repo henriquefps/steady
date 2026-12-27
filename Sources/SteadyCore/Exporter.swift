@@ -268,7 +268,9 @@ private struct ClipExport {
     private func stabilized(_ kept: Media, isCut: Bool, _ source: Probe, in work: URL) async throws -> Media {
         progress(.stabilize, 0)
         let url = work.appending(path: "stabilized.mp4")
-        try await tools.stabilize(kept, isCut: isCut, source, levelHorizon: edits.levelHorizon, to: url) { [progress] in progress(.stabilize, $0) }
+        // Without compression this picture is the result, and takes what the original's does.
+        let bitRate = edits.compress || source.videoBitRate <= 0 ? 150_000_000 : source.videoBitRate
+        try await tools.stabilize(kept, isCut: isCut, source, levelHorizon: edits.levelHorizon, bitRate: bitRate, to: url) { [progress] in progress(.stabilize, $0) }
         return Media(url: url, start: 0, duration: kept.duration)
     }
 

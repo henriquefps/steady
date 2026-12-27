@@ -91,7 +91,7 @@ The recipe, chosen by the owner on samples of his own clips:
   exported. A clip that is also cut, stabilized or mixed is always compressed.
 
 With compression off the file is a `.mov` for further editing: the picture and sound as recorded, Gyroflow's
-150 Mb/s picture when stabilized, or HEVC at `-q:v 85` when only cut (a cut on any frame needs a new encode).
+picture at the source's own bitrate when stabilized (150 Mb/s when it is only a step before compression), or HEVC at `-q:v 85` when only cut (a cut on any frame needs a new encode).
 
 Whole exports by Steady, on the test machine (M4 Pro):
 
