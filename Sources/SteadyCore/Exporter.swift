@@ -1,12 +1,14 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 public enum ExportStep: String, Codable, Sendable { case stabilize, mixAudio, compress, measure, write }
 
 /// Where a clip is in an export.
 public enum ExportState: Equatable, Sendable {
     case waiting
-    /// `fraction` is of the step, from 0 to 1. Compressing and measuring repeat until the quality is right.
+    /// `fraction` is of the whole clip, from 0 to 1, and never goes back. How many passes compressing takes is not known
+    /// before, so it is an estimate that leaves room for one more.
     case running(ExportStep, fraction: Double)
     /// The clip is in the folder. `copied` in the description tells a compressed file from an untouched original.
     case exported(URL, ExportDescription)
@@ -77,8 +79,9 @@ public actor Exporter {
                 defer { isBusy = false }
                 let began = Date()
                 let own = try own.get()
-                var export = ClipExport(clip: clip, edits: own ?? defaults, isOwn: asked?.areOwn ?? (own != nil), store: store, folder: folder, tools: tools) {
-                    onChange(clip, .running($0, fraction: $1))
+                let meter = Meter()
+                var export = ClipExport(clip: clip, edits: own ?? defaults, isOwn: asked?.areOwn ?? (own != nil), store: store, folder: folder, tools: tools, meter: meter) {
+                    onChange(clip, .running($0, fraction: meter.overall($1)))
                 }
                 state = try await export.run()
                 if case .exported = state { try store?.markExported(clip, at: asked?.at ?? began) }
@@ -92,6 +95,27 @@ public actor Exporter {
     }
 }
 
+/// Turns the progress of each step into the clip's. A step takes its share of what is left, so one more pass than expected
+/// slows the clip's progress down and never sets it back.
+private final class Meter: Sendable {
+    private let state = Mutex((start: 0.0, share: 0.0, reached: 0.0))
+
+    /// The next step's weight, against the weight of what is expected to come after it.
+    func next(_ weight: Double, before rest: Double) {
+        state.withLock { state in
+            state.start += state.share
+            state.share = (1 - state.start) * weight / (weight + rest)
+        }
+    }
+
+    func overall(_ fraction: Double) -> Double {
+        state.withLock { state in
+            state.reached = max(state.reached, state.start + state.share * fraction)
+            return state.reached
+        }
+    }
+}
+
 /// The export of one clip. Every file it makes stays in a temporary folder until the result is checked.
 private struct ClipExport {
     var clip: Clip
@@ -100,6 +124,8 @@ private struct ClipExport {
     let store: EditStore?
     let folder: URL
     var tools: Tools
+    let meter: Meter
+    /// How much of a step is done; `meter` makes it a share of the clip.
     let progress: @Sendable (ExportStep, Double) -> Void
 
     private struct Encoded {
@@ -131,13 +157,17 @@ private struct ClipExport {
 
         let whole = Media(url: clip.url, start: 0, duration: source.duration)
         let kept = cut ?? whole
+        // In seconds of clip to go through, which is close enough to time.
+        let last = kept.duration * (edits.compress ? 2 : 0.1)
         // The cut comes after the mix, which aligns the two whole recordings.
         var sound = kept, offset: AudioOffset?
         if let cameraSound {
+            meter.next(kept.duration * 0.1, before: last + (stabilize ? kept.duration : 0))
             let measured = try await audioOffset(cameraSound)
             offset = measured
             sound.url = try await mixedSound(cameraSound, measured, source, in: work)
         }
+        if stabilize { meter.next(kept.duration, before: last) }
         let picture = stabilize ? try await stabilized(kept, isCut: cut != nil, source, in: work) : kept
 
         let result: Encoded
@@ -149,6 +179,7 @@ private struct ClipExport {
                 return try await copied(.notSmaller(ratio: Double(tooBig.size) / Double(clip.size)), source, in: work)
             }
         } else {
+            meter.next(1, before: 0)
             // For further editing: the picture as it is when no frame has to change, else close to it.
             let url = work.appending(path: ["av1", "vp9"].contains(source.video?.codec_name) ? "out.mp4" : "out.mov")
             try await encode([picture], sound, source, quality: cut != nil && !stabilize ? 85 : nil, to: url, step: .write)
@@ -188,6 +219,7 @@ private struct ClipExport {
     private func copied(_ reason: CopyReason, _ source: Probe, in work: URL) async throws -> ExportState {
         let url = work.appending(path: "copy").appendingPathExtension(clip.url.pathExtension)
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw SteadyError.fileProblem("cannot write to the destination") }
+        meter.next(1, before: 0)
         // By hand, since the system's copy neither reports progress nor stops when cancelled.
         let output = try FileHandle(forWritingTo: url)
         defer { try? output.close() }
@@ -287,22 +319,28 @@ private struct ClipExport {
         let is4K = Compression.is4K(width: width, height: height)
         let steps = Compression.qualities
         var at = 0
+        // A long clip is judged on every fifth frame, which can be a little off.
+        let every = picture.duration > 15 ? 5 : 1, target = Compression.vmafTarget + (every > 1 ? 0.15 : 0)
+        let judging = picture.duration / Double(every), whole = picture.duration + judging
         // Encoding a whole 4K or long clip at each quality would take several times its duration: short pieces choose it.
         if is4K || picture.duration > 10 {
             let sample = work.appending(path: "sample.mp4"), pieces = Compression.pieces(of: picture)
             var scores: [Int: Double] = [:], next = is4K ? steps.firstIndex(of: 64) : at
+            let length = pieces.map(\.duration).reduce(0, +)
             while let step = next {
+                meter.next(length, before: length / 2 + whole)
                 try await encode(pieces, nil, source, quality: steps[step], to: sample, step: .compress)
+                meter.next(length / 2, before: whole)
                 scores[step] = try await vmaf(sample, pieces, every: 2, source)
                 (at, next) = Compression.choice(among: steps.count, scores: scores)
             }
         }
-        // A long clip is judged on every fifth frame, which can be a little off.
-        let every = picture.duration > 15 ? 5 : 1, target = Compression.vmafTarget + (every > 1 ? 0.15 : 0)
         while true {
+            meter.next(picture.duration, before: judging + whole * 0.2)
             try await encode([picture], sound, source, quality: steps[at], to: output, step: .compress)
             // A higher quality would only be larger.
             if let limit, case let size = try size(of: output), size > limit { return .failure(TooBig(size: size)) }
+            meter.next(judging, before: whole * 0.2)
             let score = try await vmaf(output, [picture], every: every, source)
             if score >= target || at == steps.count - 1 {
                 return .success(Encoded(url: output, quality: steps[at], vmaf: score, sampled: every > 1))

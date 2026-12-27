@@ -14,7 +14,6 @@ import SteadyCore
         var folder: URL
         var askedAt = Date()
         var startedAt: Date?
-        var seconds: Double?
         var state = ExportState.waiting
 
         var isUnfinished: Bool {
@@ -24,6 +23,11 @@ import SteadyCore
             }
         }
         var isDone: Bool { if case .exported = state { true } else { false } }
+        var hasFailed: Bool { if case .failed = state { true } else { false } }
+        /// A file that is there and is not a video will not be one next time.
+        var isHopeless: Bool {
+            if case .failed(.unreadableClip) = state { FileManager.default.fileExists(atPath: clip.url.path) } else { false }
+        }
         /// Trying again in the same folder would fail again.
         var needsAnotherFolder: Bool {
             switch state {
@@ -43,28 +47,30 @@ import SteadyCore
 
     private let edits: EditStore
     private var worker: Task<Void, Never>?
+    /// Of the clips exported since the app started, to judge how long the others take.
+    private var measured = (seconds: 0.0, work: 0.0)
     private var running: (id: Item.ID, job: Task<ExportState, Never>)?
 
     init(edits: EditStore) { self.edits = edits }
 
     var unfinished: Int { items.count(where: \.isUnfinished) }
-    /// What was asked for since the queue was last empty: "3 of 8" is about these.
-    var round: [Item] { items.filter { $0.askedAt >= roundStart } }
-    var hasDone: Bool { items.contains(where: \.isDone) }
-    private var roundStart = Date.distantPast
+    var done: Int { items.count(where: \.isDone) }
+    var failed: Int { items.count(where: \.hasFailed) }
+    /// The clip being exported, or the next one: where to look.
+    var current: Item.ID? { (items.first { if case .running = $0.state { true } else { false } } ?? items.first(where: \.isUnfinished))?.id }
 
     func clearDone() { items.removeAll(where: \.isDone) }
 
     /// A clip's saved edits are read now, so later changes to them do not reach an export already asked for.
     func add(_ clips: [Clip], settings: Edits, to folder: URL) {
-        if unfinished == 0 { roundStart = Date() }
+        // A new export starts at the top; what failed stays until it is tried again or dismissed.
+        if unfinished == 0 { clearDone() }
         for clip in clips { items.append(item(clip, settings, folder)) }
         start()
     }
 
     func retry(_ id: Item.ID, clip: Clip, to folder: URL) {
         guard let place = items.firstIndex(where: { $0.id == id }) else { return }
-        if unfinished == 0 { roundStart = Date() }
         items[place] = item(clip, items[place].settings, folder)
         start()
     }
@@ -85,10 +91,8 @@ import SteadyCore
 
     /// Seconds left, judged by the clips already done; nil until one is.
     var secondsLeft: Double? {
-        let done = items.filter { $0.seconds != nil }
-        let work = done.map { Self.work($0.clip) }.reduce(0, +)
-        guard work > 0 else { return nil }
-        let pace = done.compactMap(\.seconds).reduce(0, +) / work
+        guard measured.work > 0 else { return nil }
+        let pace = measured.seconds / measured.work
         return items.filter(\.isUnfinished).map { item in
             max(0, Self.work(item.clip) * pace - (item.startedAt.map { -$0.timeIntervalSinceNow } ?? 0))
         }.reduce(0, +)
@@ -132,9 +136,10 @@ import SteadyCore
         running = (item.id, job)
         let state = await job.value
         running = nil
-        set(item.id) {
-            $0.state = state
-            if case .exported(_, let description) = state, description.copied == nil { $0.seconds = Date().timeIntervalSince(began) }
+        set(item.id) { $0.state = state }
+        if case .exported(_, let description) = state, description.copied == nil {
+            measured.seconds += Date().timeIntervalSince(began)
+            measured.work += Self.work(item.clip)
         }
         if case .exported = state { onExported(item.clip) }
         showInDock()

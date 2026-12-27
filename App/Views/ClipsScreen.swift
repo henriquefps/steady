@@ -4,6 +4,7 @@ import SwiftUI
 struct ClipsScreen: View {
     let model: AppModel
     @Bindable var library: Library
+    @State private var barHeight = 0.0
 
     var body: some View {
         ZStack {
@@ -56,11 +57,12 @@ struct ClipsScreen: View {
                 if model.isMissingFFmpeg { MissingFFmpeg() }
                 ClipGrid(
                     cells: library.shown.map { .init(clip: $0, mark: library.mark(of: $0)) }, selection: $library.selection,
-                    isActive: library.opened == nil, thumbnails: model.thumbnails, open: { library.opened = $0 })
+                    isActive: library.opened == nil, bottom: library.selection.isEmpty ? 0 : barHeight, thumbnails: model.thumbnails, open: { library.opened = $0 })
                     .overlay(alignment: .bottom) {
                         if !library.selection.isEmpty {
                             SelectionBar(model: model, library: library)
                                 .padding(16)
+                                .onGeometryChange(for: Double.self) { $0.size.height } action: { barHeight = $0 }
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
@@ -117,40 +119,14 @@ private struct SelectionBar: View {
     let library: Library
 
     var body: some View {
-        let selected = library.selected
-        let open = selected.filter { !library.hasOwnEdits($0) }
-        let moving = open.count(where: \.hasMotionData), recorded = open.count { $0.cameraSound != nil }
-        HStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: [String(localized: "\(selected.count) clips"), selected.map(\.size).reduce(0, +).asSize].joined(separator: " · "))
-                    .font(Theme.Fonts.bodyMedium)
-                if open.count < selected.count {
-                    Label { Text("\(selected.count - open.count) with their own edits") } icon: { PhosphorIcon.scissors.image(14) }
-                        .labelStyle(.titleAndIcon)
-                        .font(Theme.Fonts.caption)
-                        .foregroundStyle(Theme.mutedForeground)
-                }
-            }
-            .monospacedDigit()
-            Spacer(minLength: 0)
-            if moving > 0 {
-                if model.isMissing(.gyroflow) {
-                    Link(destination: URL(string: "https://gyroflow.xyz")!) {
-                        Label { Text("Install Gyroflow to stabilize") } icon: { PhosphorIcon.warning.image().foregroundStyle(Theme.warning) }
-                    }
-                    .foregroundStyle(Theme.foreground)
-                } else {
-                    toggle("Stabilize", moving, of: selected.count, $model.stabilize)
-                }
-            }
-            if recorded > 0 { toggle("Add the camera's sound", recorded, of: selected.count, $model.addCameraSound) }
-            if !open.isEmpty { toggle("Compress", open.count, of: selected.count, $model.compress) }
-            Button("Export \(selected.count) clips") { model.export(from: library) }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!model.canExport(from: library))
-                .accessibilityIdentifier("export")
+        // As much as fits: in a narrow window the switches get a line of their own, and then lose their counts.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 20) { summary; Spacer(minLength: 0); switches(counts: true); export }
+            twoLines { HStack(spacing: 20) { switches(counts: true) } }
+            twoLines { HStack(spacing: 20) { switches(counts: false) } }
+            twoLines { VStack(alignment: .leading, spacing: 10) { switches(counts: true) } }
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .lineLimit(1)
         .padding(.leading, 20)
         .padding([.vertical, .trailing], 14)
         .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -158,16 +134,68 @@ private struct SelectionBar: View {
         .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
     }
 
+    private func twoLines(@ViewBuilder _ switches: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 20) { summary; Spacer(minLength: 0); export }
+            switches()
+        }
+    }
+
+    private var selected: [Clip] { library.selected }
+    private var open: [Clip] { selected.filter { !library.hasOwnEdits($0) } }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: [String(localized: "\(selected.count) clips"), selected.map(\.size).reduce(0, +).asSize].joined(separator: " · "))
+                .font(Theme.Fonts.bodyMedium)
+            if open.count < selected.count {
+                Label { Text("\(selected.count - open.count) with their own edits") } icon: { PhosphorIcon.scissors.image(14) }
+                    .labelStyle(.titleAndIcon)
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .monospacedDigit()
+        .fixedSize()
+    }
+
+    private var export: some View {
+        Button("Export \(selected.count) clips") { model.export(from: library) }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(!model.canExport(from: library))
+            .accessibilityIdentifier("export")
+            .fixedSize()
+    }
+
+    @ViewBuilder private func switches(counts: Bool) -> some View {
+        let moving = open.count(where: \.hasMotionData), recorded = open.count { $0.cameraSound != nil }
+        if moving > 0 {
+            if model.isMissing(.gyroflow) {
+                Link(destination: URL(string: "https://gyroflow.xyz")!) {
+                    Label { Text("Install Gyroflow to stabilize") } icon: { PhosphorIcon.warning.image().foregroundStyle(Theme.warning) }
+                }
+                .buttonStyle(SecondaryButtonStyle(compact: true))
+                .fixedSize()
+            } else {
+                toggle("Stabilize", moving, counts, $model.stabilize)
+            }
+        }
+        if recorded > 0 { toggle("Add the camera's sound", recorded, counts, $model.addCameraSound) }
+        if !open.isEmpty { toggle("Compress", open.count, counts, $model.compress) }
+    }
+
     /// A switch, with how many of the selected clips it reaches when that is not all of them.
-    private func toggle(_ name: LocalizedStringKey, _ count: Int, of all: Int, _ isOn: Binding<Bool>) -> some View {
+    private func toggle(_ name: LocalizedStringKey, _ count: Int, _ showsCount: Bool, _ isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             HStack(spacing: 6) {
                 Text(name)
-                if count < all { Text("\(count) of \(all)").font(Theme.Fonts.caption).monospacedDigit().foregroundStyle(Theme.mutedForeground) }
+                if showsCount, count < selected.count {
+                    Text("\(count) of \(selected.count)").font(Theme.Fonts.caption).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                }
             }
         }
         .toggleStyle(.switch)
         .controlSize(.small)
-        .lineLimit(1)
+        .fixedSize()
     }
 }

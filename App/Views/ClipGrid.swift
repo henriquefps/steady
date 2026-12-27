@@ -13,6 +13,8 @@ struct ClipGrid: NSViewRepresentable {
     @Binding var selection: Set<Clip.ID>
     /// False while something covers it.
     let isActive: Bool
+    /// Room for the selection bar under the last row.
+    let bottom: Double
     let thumbnails: Thumbnails
     let open: (Clip) -> Void
 
@@ -42,8 +44,7 @@ struct ClipGrid: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let grid = scroll.documentView as? GridView else { return }
         context.coordinator.update(self, grid)
-        // Room for the selection bar under the last row.
-        scroll.contentInsets.bottom = selection.isEmpty ? 0 : 84
+        scroll.contentInsets.bottom = bottom
     }
 
     private static var layout: NSCollectionViewLayout {
@@ -75,6 +76,8 @@ struct ClipGrid: NSViewRepresentable {
             parent = new
             self.grid = grid
             if grid.numberOfItems(inSection: 0) != new.cells.count || old.map(\.clip.id) != new.cells.map(\.clip.id) {
+                let places = Dictionary(uniqueKeysWithValues: new.cells.enumerated().map { ($1.clip.id, $0) })
+                grid.listChanges { old.indices.contains($0) ? places[old[$0].clip.id] : nil }
                 grid.reloadData()
             } else if old != new.cells {
                 for item in grid.visibleItems() { if let place = grid.indexPath(for: item)?.item { show(place, in: item) } }
@@ -121,6 +124,12 @@ final class GridView: NSCollectionView {
     private var anchor: Int?
     /// Where the arrow keys go from: the last clip clicked or reached.
     private var lead: Int?
+
+    /// Keeps the range's start and the arrows' place on the same clips, or on none when they are gone.
+    func listChanges(_ newPlace: (Int) -> Int?) {
+        anchor = anchor.flatMap(newPlace)
+        lead = lead.flatMap(newPlace)
+    }
 
     func takeKeyboard() {
         wantsKeyboard = window == nil
@@ -219,7 +228,8 @@ final class ClipCellView: NSView {
         super.init(frame: .zero)
         let looks = NSHostingView(rootView: ClipCell(state: state))
         looks.sizingOptions = []
-        looks.frame = bounds
+        // The ring lies outside the picture, in the space between cells.
+        looks.frame = bounds.insetBy(dx: -ClipCell.ring, dy: -ClipCell.ring)
         looks.autoresizingMask = [.width, .height]
         addSubview(looks)
     }
@@ -284,6 +294,8 @@ struct ClipCell: View {
     }
 
     static let footer = 34.0
+    /// The selection's line and the gap between it and the picture.
+    static let ring = 5.0
     let state: State
 
     var body: some View {
@@ -291,11 +303,17 @@ struct ClipCell: View {
             Thumbnail(picture: state.picture, isReadable: state.clip?.isReadable ?? true)
                 .overlay {
                     if state.isSelected {
-                        RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).strokeBorder(Theme.primary, lineWidth: 3)
+                        RoundedRectangle(cornerRadius: Theme.Radius.small + Self.ring, style: .continuous)
+                            .strokeBorder(Theme.primary, lineWidth: 3)
+                            .padding(-Self.ring)
                     }
                 }
             HStack(spacing: 8) {
                 Toggle(isOn: .constant(state.isSelected)) {}.toggleStyle(.checkbox).labelsHidden()
+                    .overlay {
+                        // The system's empty box is 1.25:1 on this background; its outline has to be seen.
+                        if !state.isSelected { RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(Theme.mutedForeground) }
+                    }
                 if let duration = state.clip?.duration { Text(verbatim: duration.asClock).monospacedDigit() }
                 Spacer(minLength: 0)
                 if let words = state.markWords {
@@ -308,6 +326,7 @@ struct ClipCell: View {
             .lineLimit(1)
             .frame(height: Self.footer)
         }
+        .padding(Self.ring)
         .hfpsTheme()
     }
 

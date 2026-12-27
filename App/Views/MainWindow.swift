@@ -27,10 +27,11 @@ struct MainWindow: View {
 }
 
 private struct Sidebar: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
-        List(selection: $model.place) {
+        // "Folder…" is an action, and nothing selected is not a place to go to.
+        List(selection: Binding { model.place } set: { if let place = $0 { model.place = place } }) {
             Section("Cameras") {
                 ForEach(model.cameras) { row($0.name, .videoCamera, $0) }
             }
@@ -40,9 +41,11 @@ private struct Sidebar: View {
                         .contextMenu { Button("Remove from the sidebar") { model.close(library) } }
                 }
                 Button { model.openFolder() } label: {
-                    Label { Text("Folder…") } icon: { PhosphorIcon.folderOpen.image() }
+                    Label { Text("Folder…") } icon: { PhosphorIcon.folderPlus.image() }
+                        .foregroundStyle(Theme.mutedForeground)
                 }
                 .buttonStyle(.plain)
+                .selectionDisabled()
             }
             Section("Work") {
                 Label { Text("Queue") } icon: { PhosphorIcon.queue.image() }

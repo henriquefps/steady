@@ -10,6 +10,7 @@ copy
 video-camera-slash
 film-strip
 folder-open
+folder-plus
 lock
 pause
 play

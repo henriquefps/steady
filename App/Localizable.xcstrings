@@ -81,6 +81,126 @@
         }
       }
     },
+    "%lld done": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld done"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld done"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pronto"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld prontos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld failed": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld failed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld failed"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld falhou"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld falharam"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld min left": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld min left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld min left"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "falta %lld min"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "faltam %lld min"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld new": {
       "localizations": {
         "en": {
@@ -127,36 +247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld de %lld"
-          }
-        }
-      }
-    },
-    "%lld of %lld · %lld min left": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld de %lld · faltam %lld min"
-          }
-        }
-      }
-    },
-    "%lld of %lld · less than 1 min left": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld de %lld · falta menos de 1 min"
-          }
-        }
-      }
-    },
-    "%lld of %lld · paused": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld de %lld · em pausa"
           }
         }
       }
@@ -241,12 +331,12 @@
         }
       }
     },
-    "Already small for its quality": {
+    "Already small": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Já é pequeno para a qualidade que tem"
+            "value": "Já é pequeno"
           }
         }
       }
@@ -351,12 +441,12 @@
         }
       }
     },
-    "Copied as it is": {
+    "Copied · %@": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiado como está"
+            "value": "Copiado · %@"
           }
         }
       }
@@ -1001,12 +1091,32 @@
         }
       }
     },
+    "less than 1 min left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "falta menos de 1 min"
+          }
+        }
+      }
+    },
     "or its card in a reader": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "ou o cartão num leitor"
+          }
+        }
+      }
+    },
+    "paused": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "em pausa"
           }
         }
       }

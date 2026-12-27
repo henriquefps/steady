@@ -48,7 +48,7 @@ extension CopyReason {
     var words: String {
         switch self {
         case .alreadyCompressed: String(localized: "Already compressed")
-        case .efficientAlready: String(localized: "Already small for its quality")
+        case .efficientAlready: String(localized: "Already small")
         case .notSmaller: String(localized: "Would not get smaller")
         }
     }

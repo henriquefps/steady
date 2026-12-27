@@ -88,6 +88,14 @@ final class SteadyUITests: XCTestCase {
         expect(export, "exists == false")
         app.typeKey("1", modifierFlags: .command)
         XCTAssert(clip(1).isHittable)
+
+        // A range must not start from the place a clip had in a longer list: here the last of four, now the only one.
+        clip(1).click()
+        app.toolbars.radioButtons["New"].click()
+        expect(clip(4), "exists == false")
+        XCUIElement.perform(withKeyModifiers: .shift) { clip(1).click() }
+        expect(export, "label == 'Export 1 clip'")
+        XCTAssertEqual(app.state, .runningForeground)
     }
 
     func test2QuittingHalfwayAsksFirst() throws {

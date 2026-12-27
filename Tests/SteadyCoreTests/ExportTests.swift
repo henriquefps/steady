@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import SteadyCore
 
@@ -110,6 +111,18 @@ import Testing
         let source = try scratch.folder("source").appending(path: "squeezed.mp4")
         try makeClip(source, seconds: 3, crf: 45)
         try await expectCopy(of: source) { if case .notSmaller(let ratio) = $0 { ratio > 0.8 } else { false } }
+    }
+
+    /// One bar per clip: short tries, the whole clip and its measurement are all part of it.
+    @Test(.needsEncoder) func progressNeverGoesBack() async throws {
+        let source = scratch.url.appending(path: "a.mp4"), seen = Mutex<[Double]>([])
+        try makeClip(source, seconds: 11)
+        _ = await Exporter(tools: Machine.tools).export([try Clip(at: source)], defaults: Edits(), to: out) { _, state in
+            if case .running(_, let fraction) = state { seen.withLock { $0.append(fraction) } }
+        }
+        let fractions = seen.withLock { $0 }
+        #expect(fractions == fractions.sorted())
+        #expect(try #require(fractions.last) > 0.7 && fractions.last! <= 1)
     }
 
     @Test func cancelledCopyLeavesNothing() async throws {
