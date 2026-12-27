@@ -12,14 +12,14 @@ struct ClipsScreen: View {
             clips
                 .opacity(library.opened == nil ? 1 : 0)
                 .accessibilityHidden(library.opened != nil)
-            if let clip = library.opened { ClipScreen(clip: clip) { library.opened = nil } }
+            if let clip = library.opened { ClipScreen(model: model, library: library, clip: clip) }
         }
         .navigationTitle(Text(verbatim: library.opened?.name ?? library.name))
         .navigationSubtitle(library.opened.map { Text(verbatim: $0.facts) } ?? count)
         .toolbar {
             if library.opened != nil {
                 ToolbarItem(placement: .navigation) {
-                    Button { library.opened = nil } label: {
+                    Button { model.closeClip(of: library) } label: {
                         Label { Text("Clips") } icon: { PhosphorIcon.caretLeft.image() }
                     }
                     .help("Back to the clips")
@@ -57,7 +57,7 @@ struct ClipsScreen: View {
                 if model.isMissingFFmpeg { MissingFFmpeg() }
                 ClipGrid(
                     cells: library.shown.map { .init(clip: $0, mark: library.mark(of: $0)) }, selection: $library.selection,
-                    isActive: library.opened == nil, bottom: library.selection.isEmpty ? 0 : barHeight, thumbnails: model.thumbnails, open: { library.opened = $0 })
+                    isActive: library.opened == nil, bottom: library.selection.isEmpty ? 0 : barHeight, thumbnails: model.thumbnails, open: { library.open($0) })
                     .overlay(alignment: .bottom) {
                         if !library.selection.isEmpty {
                             SelectionBar(model: model, library: library)
@@ -111,6 +111,16 @@ private struct MissingFFmpeg: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
+struct InstallGyroflow: View {
+    var body: some View {
+        Link(destination: URL(string: "https://gyroflow.xyz")!) {
+            Label { Text("Install Gyroflow to stabilize") } icon: { PhosphorIcon.warning.image().foregroundStyle(Theme.warning) }
+        }
+        .buttonStyle(SecondaryButtonStyle(compact: true))
+        .fixedSize()
     }
 }
 
@@ -171,11 +181,7 @@ private struct SelectionBar: View {
         let moving = open.count(where: \.hasMotionData), recorded = open.count { $0.cameraSound != nil }
         if moving > 0 {
             if model.isMissing(.gyroflow) {
-                Link(destination: URL(string: "https://gyroflow.xyz")!) {
-                    Label { Text("Install Gyroflow to stabilize") } icon: { PhosphorIcon.warning.image().foregroundStyle(Theme.warning) }
-                }
-                .buttonStyle(SecondaryButtonStyle(compact: true))
-                .fixedSize()
+                InstallGyroflow()
             } else {
                 toggle("Stabilize", moving, counts, $model.stabilize)
             }

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import SteadyCore
 
@@ -14,7 +14,9 @@ import SteadyCore
         didSet { selection.formIntersection(shown.map(\.id)) }
     }
     /// The clip whose own screen is open.
-    var opened: Clip?
+    private(set) var openedID: Clip.ID?
+    /// False once its camera, card or disk is gone.
+    var isConnected = true
 
     private var records: [String: EditStore.Record] = [:]
     private let edits: EditStore
@@ -56,6 +58,44 @@ import SteadyCore
         case .sony: model ?? "Sony"
         case .dji: model.map { $0.replacing("Osmo ", with: "") } ?? "DJI"
         }
+    }
+
+    // MARK: The clip that is open
+
+    var opened: Clip? { openedID.flatMap { id in clips.first { $0.id == id } } }
+
+    func open(_ clip: Clip) {
+        // The clips gone through take the selection with them, unless it is of several.
+        if selection == [openedID ?? clip.id] { selection = [clip.id] }
+        openedID = clip.id
+        guard clip.frameRate == nil, clip.isReadable, let tools = tools(), tools.paths[.ffprobe] != nil else { return }
+        // Before its turn in the list.
+        Task {
+            for await known in Source.details(of: [clip], tools: tools) {
+                if let place = clips.firstIndex(where: { $0.id == known.id }), clips[place].frameRate == nil { clips[place] = known }
+            }
+        }
+    }
+
+    func close() { openedID = nil }
+
+    /// The clip before or after the open one, among those the grid shows.
+    func neighbour(_ step: Int) -> Clip? {
+        guard let place = clips.firstIndex(where: { $0.id == openedID }) else { return nil }
+        return step < 0 ? clips[..<place].last { !onlyNew || isNew($0) } : clips[(place + 1)...].first { !onlyNew || isNew($0) }
+    }
+
+    /// The clip's own edits; nil when it takes the selection bar's.
+    func edits(of clip: Clip) -> Edits? { records[clip.fingerprint]?.edits }
+
+    /// Saves a clip's edits. Those that are just what the selection bar gives leave it without edits of its own.
+    func save(_ new: Edits, for clip: Clip, unlike settings: Edits) {
+        do {
+            try edits.save(new.applied(to: clip) == settings.applied(to: clip) ? nil : new, for: clip)
+        } catch {
+            NSApp.presentError(error)
+        }
+        readRecord(of: clip)
     }
 
     var shown: [Clip] { onlyNew ? clips.filter(isNew) : clips }

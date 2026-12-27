@@ -84,7 +84,11 @@ struct ClipGrid: NSViewRepresentable {
             }
             let chosen = Set(new.cells.indices.filter { new.selection.contains(new.cells[$0].clip.id) }.map { IndexPath(item: $0, section: 0) })
             if grid.selectionIndexPaths != chosen { grid.selectionIndexPaths = chosen }
-            if new.isActive, !wasActive { grid.takeKeyboard() }
+            if new.isActive, !wasActive {
+                // Back from a clip's own screen, which may have gone on to a clip further away.
+                if let only = chosen.first, chosen.count == 1 { grid.show(only) }
+                grid.takeKeyboard()
+            }
             wasActive = new.isActive
         }
 
@@ -129,6 +133,13 @@ final class GridView: NSCollectionView {
     func listChanges(_ newPlace: (Int) -> Int?) {
         anchor = anchor.flatMap(newPlace)
         lead = lead.flatMap(newPlace)
+    }
+
+    /// The clip the arrow keys go on from, brought into sight if it is not.
+    func show(_ path: IndexPath) {
+        (anchor, lead) = (path.item, path.item)
+        guard let frame = layoutAttributesForItem(at: path)?.frame, !visibleRect.contains(frame) else { return }
+        scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
     }
 
     func takeKeyboard() {
@@ -255,7 +266,7 @@ final class ClipCellView: NSView {
         (state.clip, state.mark, state.picture) = (nil, nil, nil)
     }
 
-    func isOnCheckbox(_ point: NSPoint) -> Bool { NSRect(x: 0, y: 0, width: 30, height: ClipCell.footer).contains(point) }
+    func isOnCheckbox(_ point: NSPoint) -> Bool { NSRect(x: 0, y: ClipCell.footer - ClipCell.row, width: 30, height: ClipCell.row).contains(point) }
 
     /// The collection view handles the mouse.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
@@ -293,7 +304,9 @@ struct ClipCell: View {
         }
     }
 
-    static let footer = 34.0
+    /// Under the picture: a row with the checkbox, the time and the mark, and then the name.
+    static let footer = row + 18
+    static let row = 32.0
     /// The selection's line and the gap between it and the picture.
     static let ring = 5.0
     let state: State
@@ -324,7 +337,15 @@ struct ClipCell: View {
                 }
             }
             .lineLimit(1)
-            .frame(height: Self.footer)
+            .frame(height: Self.row)
+            // Cameras tell clips apart by the last digits.
+            Text(verbatim: state.clip?.name ?? "")
+                .font(Theme.Fonts.caption)
+                .foregroundStyle(Theme.mutedForeground)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(height: Self.footer - Self.row)
         }
         .padding(Self.ring)
         .hfpsTheme()

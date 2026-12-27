@@ -4,10 +4,11 @@
 arrow-clockwise
 arrow-right
 caret-left
+caret-right
 check
 check-circle
 copy
-video-camera-slash
+eye
 film-strip
 folder-open
 folder-plus
@@ -16,8 +17,11 @@ pause
 play
 queue
 scissors
+speaker-high
+speaker-slash
 usb
 video-camera
+video-camera-slash
 warning
 warning-circle
 x

@@ -54,7 +54,7 @@ final class SteadyUITests: XCTestCase {
         corner.press(forDuration: 0.2, thenDragTo: clip(3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         expect(export, "label == 'Export 2 clips'")
         // The checkbox adds a clip without a modifier key.
-        clip(2).coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 8, dy: -17)).click()
+        clip(2).coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 8, dy: -34)).click()
         expect(export, "label == 'Export 3 clips'")
 
         // The generated clips have no real motion data. Without Gyroflow the switch is not there.

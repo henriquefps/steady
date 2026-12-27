@@ -23,7 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let appearance = Launch.appearance { NSApp.appearance = appearance }
-        if let size = Launch.size { NSApp.windows.first { $0.canBecomeMain }?.setContentSize(size) }
+        // After SwiftUI has given the window the size it had last time.
+        if let size = Launch.size { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.windows.first { $0.canBecomeMain }?.setContentSize(size) } }
         model.start()
     }
 
@@ -34,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The owner may have just installed what was missing.
         if model.tools?.missing.isEmpty == false { Task { await model.findTools() } }
     }
+
+    func applicationWillTerminate(_ notification: Notification) { try? FileManager.default.removeItem(at: AppModel.previewsFolder) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let left = model.queue.unfinished

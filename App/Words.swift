@@ -4,6 +4,13 @@ import SteadyCore
 // The engine's states and errors in the user's language.
 
 extension Double {
+    /// 0:42.3, for places in a clip.
+    var asPreciseClock: String {
+        let time = Duration.seconds((self * 10).rounded() / 10)
+        return time.formatted(.time(pattern: self >= 3600 ? .hourMinuteSecond(padHourToLength: 1, fractionalSecondsLength: 1)
+            : .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 1)))
+    }
+
     /// 0:42, 1:02:07.
     var asClock: String {
         let time = Duration.seconds(rounded())
@@ -53,12 +60,9 @@ extension CopyReason {
     }
 }
 
-extension ExportQueue.Item {
-    /// Why it failed, in one line.
-    var problem: String? {
-        guard case .failed(let error) = state else { return nil }
-        if !FileManager.default.fileExists(atPath: clip.url.path) { return String(localized: "The camera or folder is not connected") }
-        return switch error {
+extension SteadyError {
+    var words: String {
+        switch self {
         case .missingTool(.gyroflow): String(localized: "Gyroflow is not installed")
         case .missingTool: String(localized: "FFmpeg is not installed")
         case .toolFailed(.gyroflow, _): String(localized: "Gyroflow could not stabilize it")
@@ -71,6 +75,14 @@ extension ExportQueue.Item {
         case .badResult: String(localized: "The result did not pass the check")
         case .fileProblem(let detail): detail
         }
+    }
+}
+
+extension ExportQueue.Item {
+    /// Why it failed, in one line.
+    var problem: String? {
+        guard case .failed(let error) = state else { return nil }
+        return FileManager.default.fileExists(atPath: clip.url.path) ? error.words : String(localized: "The camera or folder is not connected")
     }
 
     /// The technical part, for a tooltip.
