@@ -174,10 +174,10 @@ import Testing
                 vDSP.rootMeanSquare(vDSP.subtract(live[first + late..<first + late + count], file[first..<first + count]))
             }
             let best = (-240...240).min { difference(late: $0) < difference(late: $1) }!
-            let level = vDSP.rootMeanSquare(live[first..<first + count]) / vDSP.rootMeanSquare(file[first..<first + count])
-            print("live against export, microphone \(microphone), camera \(camera): \(best) samples late, level \(level), what is left \(difference(late: best) / vDSP.rootMeanSquare(file[first..<first + count]))")
-            #expect(abs(best) <= 2)
-            #expect(abs(level - 1) < 0.02)
+            let left = difference(late: best) / vDSP.rootMeanSquare(file[first..<first + count])
+            print("live against export, microphone \(microphone), camera \(camera): \(best) samples late, \(left) left over")
+            #expect(best == 0)
+            #expect(left < 0.001)
         }
     }
 
@@ -257,7 +257,8 @@ private extension Scratch {
         try write(camera, to: "camera.wav", rate: rate)
         try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30", "-i", file("microphone.wav").path, "-shortest",
                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
-                   "-ar", "48000", "-use_editlist", declaresDelay ? "1" : "0", card.appending(path: name + ".MP4").path)
+                   "-ar", "48000", "-bf", "0", "-use_editlist", declaresDelay ? "1" : "0", "-avoid_negative_ts", declaresDelay ? "auto" : "make_zero",
+                   card.appending(path: name + ".MP4").path)
         try ffmpeg("-i", file("camera.wav").path, "-af", "pan=stereo|c0=c0|c1=c0", "-ar", "48000", "-c:a", "pcm_s16le",
                    card.appending(path: name + ".WAV").path)
         let clips = try await Source(at: url.appending(path: "card")).clips()
