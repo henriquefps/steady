@@ -1,22 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ of %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ of %2$@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ de %2$@"
-          }
-        }
-      }
-    },
     "%lld clips": {
       "localizations": {
         "en": {
@@ -303,6 +287,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "2.7K": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,7K"
           }
         }
       }
@@ -1037,6 +1031,16 @@
         }
       }
     },
+    "Show original": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver original"
+          }
+        }
+      }
+    },
     "Stabilize": {
       "localizations": {
         "pt-BR": {
@@ -1253,6 +1257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "fim %@"
+          }
+        }
+      }
+    },
+    "keeps %@ of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "keeps %1$@ of %2$@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fica %1$@ de %2$@"
           }
         }
       }

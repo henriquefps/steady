@@ -4,9 +4,12 @@ import SteadyCore
 // The engine's states and errors in the user's language.
 
 extension Double {
+    /// As `asPreciseClock` shows it, so that what is worked out from times on screen adds up.
+    var inTenths: Double { (self * 10).rounded() / 10 }
+
     /// 0:42.3, for places in a clip.
     var asPreciseClock: String {
-        let time = Duration.seconds((self * 10).rounded() / 10)
+        let time = Duration.seconds(inTenths)
         return time.formatted(.time(pattern: self >= 3600 ? .hourMinuteSecond(padHourToLength: 1, fractionalSecondsLength: 1)
             : .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 1)))
     }
@@ -31,11 +34,18 @@ extension URL {
 }
 
 extension Clip {
-    /// "0:08 · 56 MB · 1080p"
+    /// "0:08.5 · 56 MB · 1080p"
     var facts: String {
         let short = width.flatMap { w in height.map { min(w, $0) } }
-        let picture = short.map { $0 == 2160 ? "4K" : "\($0)p" }
-        return [duration?.asClock, size.asSize, picture].compactMap(\.self).joined(separator: " · ")
+        let picture = short.map { lines in
+            switch lines {
+            case 2160: "4K"
+            // The Pocket 3's own name for it.
+            case 1512: String(localized: "2.7K")
+            default: "\(lines)p"
+            }
+        }
+        return [duration?.asPreciseClock, size.asSize, picture].compactMap(\.self).joined(separator: " · ")
     }
 }
 

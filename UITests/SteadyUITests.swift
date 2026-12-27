@@ -109,13 +109,13 @@ final class SteadyUITests: XCTestCase {
         XCTAssert(kept.waitForExistence(timeout: 10))
         expect(app.descendants(matching: .any)["picture"], "exists == true")
         drag(start, by: 150)
-        XCTAssertNotEqual(text(kept), "0:05.0 of 0:05.0")
+        XCTAssertNotEqual(text(kept), "0:05.0")
         // After a drag the arrow keys still go through the clips.
         let first = text(kept)
         app.typeKey(.rightArrow, modifierFlags: [])
-        expect(kept, "value == '0:08.0 of 0:08.0'")
+        expect(kept, "value == '0:08.0'")
         app.typeKey(.rightArrow, modifierFlags: [])
-        expect(kept, "value == '0:03.0 of 0:03.0'")
+        expect(kept, "value == '0:03.0'")
         drag(end, by: -200)
         // The keyboard moves a handle by a second, and by a frame.
         app.typeKey(.tab, modifierFlags: [])
@@ -123,7 +123,7 @@ final class SteadyUITests: XCTestCase {
         app.typeKey(.rightArrow, modifierFlags: .shift)
         XCTAssertNotEqual(text(start), before)
         app.buttons["Whole clip"].click()
-        expect(kept, "value == '0:03.0 of 0:03.0'")
+        expect(kept, "value == '0:03.0'")
         app.typeKey(.escape, modifierFlags: [])
         expect(kept, "exists == false")
         expect(clip(3), "isHittable == true")
@@ -145,7 +145,7 @@ final class SteadyUITests: XCTestCase {
         let done = app.buttons.matching(NSPredicate(format: "label == 'Show in Finder'"))
         XCTAssert(done.element(boundBy: 1).waitForExistence(timeout: 120), "two clips done")
         // For the script, which compares it with the file.
-        print("the window kept \(first)")
+        print("the window \(first)")
     }
 
     private func drag(_ handle: XCUIElement, by distance: Double) {

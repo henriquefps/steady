@@ -20,11 +20,12 @@ contents | diff "$work/before" - || {
   exit 1
 }
 [ "$(ls "$work/out")" = "$(printf 'C000%s\n' 2.json 2.mp4 3.json 3.mp4 4.json 4.mp4)" ] || { echo "ui-check: not the expected files:" >&2; ls -la "$work/out" >&2; exit 1; }
-# The trimmed clip has the length the window showed ("0:03.9 of 0:05.0"), the other one is whole.
+# The trimmed clip has the length the window showed ("keeps 0:03.9 of 0:05.0"), the other one is whole. The window works the length
+# out from the start and end it shows, each rounded to a tenth, so it can be a tenth away.
 length() { PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 "$1"; }
-for pair in "C0003 $(sed -n 's/.*the window kept 0:\([0-9.]*\) of.*/\1/p' "$work/log" | tail -1)" "C0002 8.0"; do
+for pair in "C0003 $(sed -n 's/.*the window keeps 0:\([0-9.]*\) of.*/\1/p' "$work/log" | tail -1)" "C0002 8.0"; do
   read -r name wanted <<< "$pair"; made="$(length "$work/cut/$name.mp4")"
-  awk -v a="$made" -v b="$wanted" 'BEGIN { exit !(b > 0 && a - b < 0.06 && b - a < 0.06) }' || { echo "ui-check: $name has $made s, the window said $wanted s" >&2; exit 1; }
+  awk -v a="$made" -v b="$wanted" 'BEGIN { exit !(b > 0 && a - b < 0.101 && b - a < 0.101) }' || { echo "ui-check: $name has $made s, the window said $wanted s" >&2; exit 1; }
 done
 # Quitting leaves whole clips only.
 for file in "$work"/quit/*.mp4; do [ ! -e "$file" ] || [ -e "${file%.mp4}.json" ] || { echo "ui-check: unfinished $file" >&2; exit 1; }; done

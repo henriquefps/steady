@@ -31,9 +31,9 @@ struct ClipScreen: View {
     }
 
     var body: some View {
-        let layout = isNarrow ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+        let layout = isNarrow ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
         layout {
-            VStack(spacing: 14) {
+            VStack(spacing: isNarrow ? 8 : 14) {
                 picture
                 if canTrim { cut }
             }
@@ -41,8 +41,8 @@ struct ClipScreen: View {
             card
         }
         .padding(.horizontal, 20)
-        .padding(.top, 16)
-        .padding(.bottom, 20)
+        .padding(.top, isNarrow ? 8 : 16)
+        .padding(.bottom, isNarrow ? 14 : 20)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .focusable()
         .focused($hasKeyboard)
@@ -58,9 +58,9 @@ struct ClipScreen: View {
             handle = isBack ? (handle == .end ? .start : nil) : (handle == nil ? .start : .end)
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "oO"), phases: [.down, .up]) { press in
+        .onKeyPress(characters: CharacterSet(charactersIn: "oO"), phases: [.down, .repeat, .up]) { press in
             guard press.modifiers.subtracting([.shift, .capsLock]).isEmpty else { return .ignored }
-            player.showsOriginal = press.phase == .down
+            player.showsOriginal = press.phase != .up
             return .handled
         }
         .onChange(of: window) { player.showsOriginal = false }
@@ -132,6 +132,7 @@ struct ClipScreen: View {
                         .accessibilityValue(player.isStabilized ? "Stabilized" : "Original")
                 }
             }
+            .overlay(alignment: .topLeading) { if problem == nil, case .coming(let done) = player.preview { ComingBadge(done: done).padding(10) } }
             .clipShape(.rect(cornerRadius: Theme.Radius.small, style: .continuous))
             // Upright clips stand in a wide well, as in the grid.
             .aspectRatio(max(shape, 16 / 9), contentMode: .fit)
@@ -143,6 +144,7 @@ struct ClipScreen: View {
     private var canTrim: Bool { problem == nil && isKnown }
     private var duration: Double { clip.duration ?? 0 }
     private var start: Double { edits.start ?? 0 }
+    private var isCut: Bool { edits.start != nil || edits.end != nil }
     private var end: Double { min(edits.end ?? duration, duration) }
 
     private var cut: some View {
@@ -150,23 +152,26 @@ struct ClipScreen: View {
             HStack {
                 Text("Trim").font(Theme.Fonts.headline)
                 Spacer()
-                Text("\((end - start).asPreciseClock) of \(duration.asPreciseClock)").foregroundStyle(Theme.mutedForeground).monospacedDigit()
+                Group {
+                    if isCut { Text("keeps \((end.inTenths - start.inTenths).asPreciseClock) of \(duration.asPreciseClock)") } else { Text(verbatim: duration.asPreciseClock) }
+                }
+                .foregroundStyle(Theme.mutedForeground).monospacedDigit()
                     .accessibilityIdentifier("kept")
                 Spacer()
                 Button("Whole clip") { save { ($0.start, $0.end) = (nil, nil) } }
                     .buttonStyle(SecondaryButtonStyle(compact: true))
-                    .disabled(edits.start == nil && edits.end == nil)
+                    .disabled(!isCut)
             }
             TrimStrip(clip: clip, player: player, start: start, end: end, chosen: handle, move: move)
             HStack(spacing: 10) {
                 Button { player.togglePlaying() } label: {
-                    (player.isPlaying ? PhosphorIcon.pause : .play).image().frame(width: 28, height: 28).contentShape(.rect)
+                    (player.isPlaying ? PhosphorIcon.pauseFill : .playFill).image(18).foregroundStyle(Theme.foreground).frame(width: 28, height: 28).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Clock(player: player)
                 Spacer()
-                if edits.start != nil || edits.end != nil {
+                if isCut {
                     Text("start \(start.asPreciseClock)")
                     Text("end \(end.asPreciseClock)")
                 }
@@ -202,13 +207,8 @@ struct ClipScreen: View {
 
     @ViewBuilder private var previewState: some View {
         switch player.preview {
-        case .none: EmptyView()
-        case .coming(let fraction):
-            HStack(spacing: 6) {
-                ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.small)
-                Text("Stabilizing")
-            }
-            .accessibilityElement(children: .combine)
+        // On the picture, while it is on its way.
+        case .none, .coming: EmptyView()
         case .failed(let error):
             Label { Text(verbatim: error.words) } icon: { PhosphorIcon.warning.image(14).foregroundStyle(Theme.warning) }
         case .ready:
@@ -222,7 +222,8 @@ struct ClipScreen: View {
         Group {
             if isNarrow {
                 HStack(spacing: 18) {
-                    if canEdit { tools }
+                    // The switches on one line, whatever is under them.
+                    HStack(alignment: .top, spacing: 18) { if canEdit { tools } }
                     Spacer(minLength: 0)
                     steps
                 }
@@ -257,7 +258,7 @@ struct ClipScreen: View {
         }
         if clip.cameraSound != nil {
             volume("Microphone", \.microphoneVolume, whenOn: 1)
-            volume("Camera", \.cameraVolume, whenOn: Edits.addedCameraVolume)
+            volume("Camera", \.cameraVolume, whenOn: Edits.addedCameraVolume).padding(.leading, isNarrow ? 10 : 0)
             if !isNarrow { Hairline() }
         }
         VStack(alignment: .leading, spacing: 6) {
@@ -303,6 +304,10 @@ struct ClipScreen: View {
             Slider(value: Binding { value } set: { new in save { $0[keyPath: edit] = (new * 100).rounded() / 100 } }, in: 0...1)
                 .controlSize(.small)
                 .accessibilityLabel(Text(name))
+                // The system's knob is white, and so is the card.
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
+                .background(Theme.muted, in: .capsule)
         }
         .lineLimit(1)
         .frame(minWidth: 90)
@@ -331,6 +336,26 @@ struct ClipScreen: View {
     }
 }
 
+/// On the picture, since the one playing is still the shaky one.
+private struct ComingBadge: View {
+    let done: Double
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().progressViewStyle(.circular).controlSize(.small)
+            Text("Stabilizing")
+            Text(done, format: .percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+        }
+        .font(Theme.Fonts.caption)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Theme.card, in: .capsule)
+        .overlay { Capsule().strokeBorder(Theme.border) }
+        .accessibilityElement(children: .combine)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct Clock: View {
     let player: ClipPlayer
     var body: some View { Text(verbatim: player.time.asPreciseClock).foregroundStyle(Theme.foreground).frame(minWidth: 48, alignment: .leading) }
@@ -343,7 +368,7 @@ private struct HoldForOriginal: View {
     var body: some View {
         HStack(spacing: 6) {
             PhosphorIcon.eye.image()
-            Text("Original")
+            Text("Show original")
             Text(verbatim: "O").font(Theme.Fonts.caption).padding(.horizontal, 6).padding(.vertical, 1)
                 .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Theme.input) }
                 .accessibilityHidden(true)
