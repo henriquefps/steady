@@ -133,6 +133,8 @@ final class SteadyUITests: XCTestCase {
         clip(3).doubleClick()
         expect(kept, "value == '\(first)'")
         app.typeKey(.escape, modifierFlags: [])
+        expect(kept, "exists == false")
+        expect(clip(3), "isHittable == true")
         clip(3).click()
         XCUIElement.perform(withKeyModifiers: .shift) { clip(2).click() }
         let stabilize = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Stabilize'")).firstMatch
