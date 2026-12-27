@@ -25,7 +25,7 @@ lengths=(6 3 8 5 2 7 4 5)
 make() { # one clip of each card
   local i=$1 s name minute sound own size
   s=${lengths[$((i % 8))]}; name=$(printf 'C%04d' "$i"); minute=$(printf '%02d:%02d' $((9 + i / 60)) $((i % 60)))
-  ff -f lavfi -i "$(picture "$i" 1920x1080 "$s")" -f lavfi -i "sine=f=$((200 + i * 20)):d=$s" -c:v libx264 -preset ultrafast -crf 27 \
+  ff -f lavfi -i "$(picture "$i" 1920x1080 "$s")" -f lavfi -i "sine=f=$((200 + i * 20)):d=$s" -c:v libx264 -preset ultrafast -crf 20 \
     -pix_fmt yuv420p -c:a aac -colorspace bt709 -color_trc bt709 -color_primaries bt709 -color_range tv \
     -timecode 00:00:00:00 -write_tmcd 1 -shortest "$sony/CLIP/$name.MP4"
   motion "$sony/CLIP/$name.MP4"
@@ -40,7 +40,7 @@ XML
   sound="sine=f=$((200 + i * 20)):d=$s"; [ $((i % 2)) = 0 ] || sound="$sound,aformat=channel_layouts=stereo"
   own="anoisesrc=d=$s:a=0.1:seed=$i,aformat=channel_layouts=stereo"; [ $((i % 2)) = 0 ] || own="$sound"
   size=2688x1512; [ $((i % 6)) != 4 ] || size=1512x2688
-  ff -f lavfi -i "$(picture $((i + 3)) "$size" "$s")" -f lavfi -i "$sound" -c:v libx264 -preset ultrafast -crf 27 \
+  ff -f lavfi -i "$(picture $((i + 3)) "$size" "$s")" -f lavfi -i "$sound" -c:v libx264 -preset ultrafast -crf 20 \
     -pix_fmt yuv420p -c:a aac -metadata comment="DJI OsmoPocket3" -shortest -movflags +faststart "$dji/$name.MP4"
   ff -f lavfi -i "$own" -ar 48000 "$dji/$name.WAV"
   # Turned by a mark instead of stored upright.
@@ -56,7 +56,7 @@ for ((i = 1; i <= count; i++)); do
 done
 wait
 ff -f lavfi -i "$(picture 5 1920x1080 6)" -c:v hevc_videotoolbox -q:v 30 -tag:v hvc1 "$other/small.mp4"
-ff -f lavfi -i "$(picture 8 1920x1080 5)" -c:v libx264 -preset ultrafast -crf 27 -pix_fmt yuv420p \
+ff -f lavfi -i "$(picture 8 1920x1080 5)" -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p \
   -movflags use_metadata_tags -metadata dev.hfps.hoard.compressed=v1 "$other/compressed.mp4"
-ff -f lavfi -i "$(picture 9 1080x1920 5)" -c:v libx264 -preset ultrafast -crf 27 -pix_fmt yuv420p "$other/portrait.mp4"
+ff -f lavfi -i "$(picture 9 1080x1920 5)" -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p "$other/portrait.mp4"
 echo 'not a video' > "$other/broken.mp4"
