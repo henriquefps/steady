@@ -14,7 +14,11 @@ contents() { (cd "$card" && find PRIVATE -type f -exec stat -f '%N %m %z' {} + -
 (until pgrep -x Steady >/dev/null; do sleep 0.5; done; sleep 8; hdiutil attach -quiet "$work/card.dmg"; contents > "$work/before") &
 TEST_RUNNER_STEADY_UI_WORK="$work" xcodebuild test-without-building -project Steady.xcodeproj -scheme SteadyApp -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$1" -resultBundlePath "$1/ui-$(date +%s).xcresult" | grep -vE '^\s*$|^    t = '
-contents | diff "$work/before" - || { echo "ui-check: the card changed" >&2; exit 1; }
+contents | diff "$work/before" - || {
+  echo "ui-check: the card changed. The tags of its files:" >&2
+  find "$card/PRIVATE" -name '*.MP4' -exec xattr -l {} + >&2
+  exit 1
+}
 [ "$(ls "$work/out")" = "$(printf 'C000%s\n' 2.json 2.mp4 3.json 3.mp4 4.json 4.mp4)" ] || { echo "ui-check: not the expected files:" >&2; ls -la "$work/out" >&2; exit 1; }
 # Quitting leaves whole clips only.
 for file in "$work"/quit/*.mp4; do [ ! -e "$file" ] || [ -e "${file%.mp4}.json" ] || { echo "ui-check: unfinished $file" >&2; exit 1; }; done
