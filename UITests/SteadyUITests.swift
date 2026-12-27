@@ -79,6 +79,10 @@ final class SteadyUITests: XCTestCase {
         XCTAssert(back.waitForExistence(timeout: 10))
         app.typeKey(.escape, modifierFlags: [])
         expect(back, "exists == false")
+        // The keyboard is with the clips again, and the clip that was open is still selected.
+        expect(export, "label == 'Export 1 clip'")
+        app.typeKey(.escape, modifierFlags: [])
+        expect(export, "exists == false")
         app.typeKey("1", modifierFlags: .command)
         XCTAssert(clip(1).isHittable)
     }

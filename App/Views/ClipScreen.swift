@@ -36,16 +36,21 @@ private struct Player: NSViewRepresentable {
     }
 }
 
-/// Takes the keyboard from the clips behind it: Escape goes back, the rest is the player's.
+/// Escape goes back. AVKit gives the keyboard to its own buttons, which swallow the key, so it is caught before them.
 private final class KeyboardPlayerView: AVPlayerView {
     var close: () -> Void = {}
+    private var monitor: Any?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window?.makeFirstResponder(self)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == "\u{1B}" { close() } else { super.keyDown(with: event) }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        guard let window else { return }
+        window.makeFirstResponder(self)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak window] event in
+            guard event.charactersIgnoringModifiers == "\u{1B}", event.window === window else { return event }
+            self?.close()
+            return nil
+        }
     }
 }

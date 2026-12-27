@@ -122,7 +122,8 @@ final class GridView: NSCollectionView {
 
     func takeKeyboard() {
         wantsKeyboard = window == nil
-        window?.makeFirstResponder(self)
+        // After what covered it has gone, and taken the keyboard with it.
+        DispatchQueue.main.async { [self] in window?.makeFirstResponder(self) }
     }
 
     override func viewDidMoveToWindow() {
