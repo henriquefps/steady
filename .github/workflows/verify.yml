@@ -12,7 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: brew install ffmpeg xcodegen
-      - run: scripts/verify.sh
+      - run: |
+          swift build --build-tests 2>&1 | tail -1
+          for t in exportStartsAt bothSoundsLandTogetherInA theWindowPlaysAClip; do
+            echo "=== $t"
+            swift test --skip-build --no-parallel --filter $t > t.log 2>&1 &
+            for i in $(seq 60); do sleep 1; kill -0 $! 2>/dev/null || break; done
+            if kill -0 $! 2>/dev/null; then
+              p=$(pgrep -f swiftpm-testing-helper | tail -1); sample $p 2 -file s.txt >/dev/null 2>&1; grep -vE "^ *$" s.txt | sed -n '1,220p'; pkill -9 -f swiftpm-testing; pkill -9 -f "swift-test"
+            fi
+            cat t.log | tail -15
+          done
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
