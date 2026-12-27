@@ -97,11 +97,38 @@ func makeClip(_ url: URL, seconds: Double, sound: String? = nil, size: String = 
                                                      "-c", "copy"] + mark + ["-f", "mp4", url.path])
 }
 
-/// Every file under a folder: name, date and content.
+/// An exFAT disk, as a camera's card is one, with copies of some files. It goes away with the test.
+final class Disk {
+    let url: URL
+    private static let hdiutil = URL(filePath: "/usr/bin/hdiutil")
+
+    init(holding files: [URL], in scratch: Scratch) throws {
+        let image = scratch.url.appending(path: "disk-\(UUID().uuidString).dmg")
+        url = image.deletingPathExtension()
+        let size = try files.map { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }.reduce(20_000_000, +)
+        try run(Self.hdiutil, ["create", "-quiet", "-size", "\(size / 1_000_000 + 10)m", "-fs", "ExFAT", "-volname", "STEADYTEST", image.path])
+        let attach = ["attach", "-quiet", "-nobrowse", "-mountpoint", url.path, image.path]
+        try run(Self.hdiutil, attach)
+        for file in files {
+            let copy = url.appending(path: file.lastPathComponent)
+            try FileManager.default.copyItem(at: file, to: copy)
+            // The copy's own tags, which a camera's files do not have.
+            try? FileManager.default.removeItem(at: url.appending(path: "._" + file.lastPathComponent))
+        }
+        // Mounted anew, or macOS remembers the tags just removed and does not write them again.
+        try run(Self.hdiutil, ["detach", "-quiet", url.path])
+        try run(Self.hdiutil, attach)
+    }
+
+    deinit { _ = try? run(Self.hdiutil, ["detach", "-quiet", "-force", url.path]) }
+}
+
+/// Every file under a folder: name, date and content. Listed by `find`, since Foundation leaves a card's `._` files out.
+/// Not `.fseventsd`, which macOS keeps on every disk.
 func snapshot(_ folder: URL) throws -> [String: String] {
     var files: [String: String] = [:]
-    for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path) {
-        let url = folder.appending(path: path)
+    for line in try run(URL(filePath: "/usr/bin/find"), [folder.path, "-mindepth", "1", "-not", "-path", "*/.fseventsd*"]).split(separator: "\n") {
+        let path = String(line.dropFirst(folder.path.count + 1)), url = folder.appending(path: path)
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         let content = attributes[.type] as? FileAttributeType == .typeRegular ? "\(SHA256.hash(data: try Data(contentsOf: url, options: .alwaysMapped)))" : ""
         files[path] = "\((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) \(content)"

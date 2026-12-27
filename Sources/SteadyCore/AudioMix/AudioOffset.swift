@@ -87,8 +87,12 @@ public struct AudioOffset: Equatable, Codable, Sendable {
     }
 
     private static func samples(of file: URL, _ tools: Tools) async throws -> [Int16] {
-        let output = FileManager.default.temporaryDirectory.appending(path: "steady-\(UUID().uuidString).raw")
-        defer { try? FileManager.default.removeItem(at: output) }
+        let work = FileManager.default.temporaryDirectory.appending(path: "steady-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let output = work.appending(path: "samples.raw")
+        var tools = tools
+        tools.workFolder = work
         try await tools.run(.ffmpeg, [
             "-nostdin", "-v", "error", "-i", file.path, "-map", "0:a:0",
             "-ac", "1", "-ar", "\(Int(sampleRate))", "-f", "s16le", output.path])

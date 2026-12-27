@@ -117,6 +117,8 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         defer { try? FileManager.default.removeItem(at: work) }
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            var tools = tools
+            tools.workFolder = work
             func samples(_ file: URL, seconds: Double, mix: String) async throws -> [Float] {
                 let output = work.appending(path: "samples")
                 try await tools.run(.ffmpeg, [

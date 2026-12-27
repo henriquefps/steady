@@ -96,7 +96,7 @@ private struct ClipExport {
     let isOwn: Bool
     let store: EditStore?
     let folder: URL
-    let tools: Tools
+    var tools: Tools
     let progress: @Sendable (ExportStep, Double) -> Void
 
     private struct Encoded {
@@ -122,6 +122,7 @@ private struct ClipExport {
         // On the destination's disk, so that the finished file only has to be renamed into place.
         let work = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: folder, create: true)
         defer { try? FileManager.default.removeItem(at: work) }
+        tools.workFolder = work
 
         if onlyCompress, let reason = Compression.copyReason(source) { return try await copied(reason, source, in: work) }
 
