@@ -11,7 +11,7 @@ struct ClipsScreen: View {
             clips
                 .opacity(library.opened == nil ? 1 : 0)
                 .accessibilityHidden(library.opened != nil)
-            if let clip = library.opened { ClipScreen(clip: clip) }
+            if let clip = library.opened { ClipScreen(clip: clip) { library.opened = nil } }
         }
         .navigationTitle(Text(verbatim: library.opened?.name ?? library.name))
         .navigationSubtitle(library.opened.map { Text(verbatim: $0.facts) } ?? count)
@@ -21,7 +21,6 @@ struct ClipsScreen: View {
                     Button { library.opened = nil } label: {
                         Label { Text("Clips") } icon: { PhosphorIcon.caretLeft.image() }
                     }
-                    .keyboardShortcut(.cancelAction)
                     .help("Back to the clips")
                 }
             } else {
