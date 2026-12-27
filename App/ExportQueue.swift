@@ -23,6 +23,7 @@ import SteadyCore
             default: false
             }
         }
+        var isDone: Bool { if case .exported = state { true } else { false } }
         /// Trying again in the same folder would fail again.
         var needsAnotherFolder: Bool {
             switch state {
@@ -47,17 +48,23 @@ import SteadyCore
     init(edits: EditStore) { self.edits = edits }
 
     var unfinished: Int { items.count(where: \.isUnfinished) }
+    /// What was asked for since the queue was last empty: "3 of 8" is about these.
+    var round: [Item] { items.filter { $0.askedAt >= roundStart } }
+    var hasDone: Bool { items.contains(where: \.isDone) }
+    private var roundStart = Date.distantPast
+
+    func clearDone() { items.removeAll(where: \.isDone) }
 
     /// A clip's saved edits are read now, so later changes to them do not reach an export already asked for.
     func add(_ clips: [Clip], settings: Edits, to folder: URL) {
-        // A new round starts without the clips that are done; what failed stays.
-        if unfinished == 0 { items.removeAll { if case .exported = $0.state { true } else { false } } }
+        if unfinished == 0 { roundStart = Date() }
         for clip in clips { items.append(item(clip, settings, folder)) }
         start()
     }
 
     func retry(_ id: Item.ID, clip: Clip, to folder: URL) {
         guard let place = items.firstIndex(where: { $0.id == id }) else { return }
+        if unfinished == 0 { roundStart = Date() }
         items[place] = item(clip, items[place].settings, folder)
         start()
     }

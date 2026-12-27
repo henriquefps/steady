@@ -35,6 +35,9 @@ struct QueueScreen: View {
                     .help(queue.isPaused ? "Resume" : "Finish this clip, then wait")
                 }
             }
+            if queue.hasDone, queue.unfinished == 0 {
+                ToolbarItem { Button("Clear finished") { queue.clearDone() } }
+            }
             if let folder = queue.items.last?.folder {
                 ToolbarItem {
                     Button { NSWorkspace.shared.open(folder) } label: {
@@ -46,7 +49,7 @@ struct QueueScreen: View {
     }
 
     private var progress: Text {
-        let all = queue.items.count, done = all - queue.unfinished
+        let all = queue.round.count, done = all - queue.unfinished
         if all == 0 { return Text(verbatim: "") }
         if queue.unfinished == 0 { return Text("\(done) of \(all)") }
         if queue.isPaused { return Text("\(done) of \(all) · paused") }

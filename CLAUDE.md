@@ -15,6 +15,16 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   `hevc_videotoolbox` and VMAF and the real `steady` binary included. Only the owner's Mac covers what needs
   Gyroflow or real clips: stabilization (levels, sound, cut, level horizon), a real Pocket 3 clip, and the
   already-compressed clip. The size and speed numbers in ADR 0001 are measured by hand, by no test.
+- The app is `App/`, an Xcode target made by `xcodegen generate` from `project.yml` (the project file is not
+  committed). `verify.sh` builds it and checks that every text has its Portuguese in `App/Localizable.xcstrings`.
+- **UI check: `scripts/ui-check.sh <build folder>`**, part of `verify.sh` in CI. It uses the app with the real pointer
+  and keyboard on a generated card that is plugged in while the app waits for it, then compares the files and the card.
+  On the owner's Mac it is skipped, since it would take over his desktop and needs macOS's permission for UI automation.
+- To see the app with made-up content: `scripts/sample-cards.sh <folder>`, then start a Debug build with the launch
+  variables listed in `App/Launch.swift` (cameras, store, appearance, missing tools). **Always set `STEADY_STORE`**, or it
+  uses the owner's own edits. Open it with `open -g`, so that it does not take his keyboard.
+- Colours and icons are generated: `scripts/theme/convert_theme.py --palette graphite --out App/Theme/HfpsTokens.swift`
+  and `scripts/icons/generate_icons.py --names scripts/icons/icons.txt --out App/Theme/PhosphorIcons.swift`.
 - `scripts/levels-check.sh [path to gyroflow]`: passes grey bars with known levels through Gyroflow's
   exports and prints the levels before and after. Run it before accepting a new Gyroflow version.
 - Real clips for tests are private and live outside the repository, in the folder named by

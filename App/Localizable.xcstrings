@@ -301,6 +301,16 @@
         }
       }
     },
+    "Clear finished": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar prontos"
+          }
+        }
+      }
+    },
     "Clips": {
       "localizations": {
         "pt-BR": {

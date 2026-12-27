@@ -18,16 +18,28 @@ Steady only reads from a camera or card, and never changes or deletes an origina
 
 ## Status
 
-In development. There is no app to install yet; the engine and the `steady` command can be built. The product is defined in [`docs/product.md`](docs/product.md),
-the engine in [`docs/adr/0001-engine.md`](docs/adr/0001-engine.md), and the first screens are sketched in
-[`docs/design/`](docs/design/).
+In development. There is no app to install yet; the app, the engine and the `steady` command can be built. The app
+lists cameras, exports a selection and shows the queue; trimming and the preview are in the engine and the command only.
+The product is defined in [`docs/product.md`](docs/product.md), the engine in
+[`docs/adr/0001-engine.md`](docs/adr/0001-engine.md), and the first screens are sketched in [`docs/design/`](docs/design/).
 
 ## Requirements
 
 A Mac with Apple silicon and macOS 26, [Gyroflow](https://gyroflow.xyz) in Applications (only to stabilize),
-and an FFmpeg with `libvmaf` and `hevc_videotoolbox` (`brew install ffmpeg`). Building needs Xcode 26.
+and an FFmpeg with `libvmaf` and `hevc_videotoolbox` (`brew install ffmpeg`). Building needs Xcode 26,
+and the app also XcodeGen (`brew install xcodegen`).
 
 ## Build and run
+
+The app:
+
+```sh
+xcodegen generate
+xcodebuild -project Steady.xcodeproj -scheme SteadyApp -configuration Release -derivedDataPath build/app build
+open build/app/Build/Products/Release/Steady.app
+```
+
+The command:
 
 ```sh
 swift build -c release
