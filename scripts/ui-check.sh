@@ -13,7 +13,7 @@ contents() { (cd "$card" && find PRIVATE -type f -exec stat -f '%N %m %z' {} + -
 # The app starts without a camera; the card comes a little later.
 (until pgrep -x Steady >/dev/null; do sleep 0.5; done; sleep 8; hdiutil attach -quiet "$work/card.dmg"; contents > "$work/before") &
 TEST_RUNNER_STEADY_UI_WORK="$work" xcodebuild test-without-building -project Steady.xcodeproj -scheme SteadyApp -destination 'platform=macOS,arch=arm64' \
-  -derivedDataPath "$1" -resultBundlePath "$1/ui-$(date +%s).xcresult" | grep -vE '^\s*$|^    t = '
+  -derivedDataPath "$1" -resultBundlePath "$1/ui-$(date +%s).xcresult" | tee "$work/log" | grep -vE '^\s*$|^    t = '
 contents | diff "$work/before" - || {
   echo "ui-check: the card changed. The tags of its files:" >&2
   find "$card/PRIVATE" -name '*.MP4' -exec xattr -l {} + >&2
@@ -22,7 +22,7 @@ contents | diff "$work/before" - || {
 [ "$(ls "$work/out")" = "$(printf 'C000%s\n' 2.json 2.mp4 3.json 3.mp4 4.json 4.mp4)" ] || { echo "ui-check: not the expected files:" >&2; ls -la "$work/out" >&2; exit 1; }
 # The trimmed clip has the length the window showed ("0:03.9 of 0:05.0"), the other one is whole.
 length() { PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 "$1"; }
-for pair in "C0003 $(sed 's/^0:\([0-9.]*\).*/\1/' "$work/kept")" "C0002 8.0"; do
+for pair in "C0003 $(sed -n 's/.*the window kept 0:\([0-9.]*\) of.*/\1/p' "$work/log" | tail -1)" "C0002 8.0"; do
   read -r name wanted <<< "$pair"; made="$(length "$work/cut/$name.mp4")"
   awk -v a="$made" -v b="$wanted" 'BEGIN { exit !(b > 0 && a - b < 0.06 && b - a < 0.06) }' || { echo "ui-check: $name has $made s, the window said $wanted s" >&2; exit 1; }
 done

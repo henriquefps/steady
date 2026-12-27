@@ -144,9 +144,8 @@ final class SteadyUITests: XCTestCase {
         export.click()
         let done = app.buttons.matching(NSPredicate(format: "label == 'Show in Finder'"))
         XCTAssert(done.element(boundBy: 1).waitForExistence(timeout: 120), "two clips done")
-        // What the window said is what the file has.
-        let work = ProcessInfo.processInfo.environment["STEADY_UI_WORK"] ?? ""
-        try first.write(toFile: work + "/kept", atomically: true, encoding: .utf8)
+        // For the script, which compares it with the file.
+        print("the window kept \(first)")
     }
 
     private func drag(_ handle: XCUIElement, by distance: Double) {
