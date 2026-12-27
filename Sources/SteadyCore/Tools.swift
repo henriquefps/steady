@@ -6,7 +6,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
 
     public var installHint: String {
         switch self {
-        case .ffmpeg: "Install an FFmpeg with libvmaf and hevc_videotoolbox: brew install ffmpeg"
+        case .ffmpeg: "Install an FFmpeg with hevc_videotoolbox: brew install ffmpeg"
         case .ffprobe: "It comes with FFmpeg: brew install ffmpeg"
         case .gyroflow: "Install Gyroflow in Applications: https://gyroflow.xyz"
         }
@@ -69,9 +69,8 @@ public struct Tools: Sendable {
     private static func isUsable(_ tool: Tool, at url: URL) async -> Bool {
         guard FileManager.default.isExecutableFile(atPath: url.path) else { return false }
         guard tool == .ffmpeg else { return true }
-        func lists(_ what: String) async -> [String] { (try? await ToolRun(url, ["-hide_banner", what], errors: true) { _ in }.result().lines) ?? [] }
-        let filters = await lists("-filters"), encoders = await lists("-encoders")
-        return filters.contains { $0.contains(" libvmaf ") } && encoders.contains { $0.contains(" hevc_videotoolbox ") }
+        let encoders = try? await ToolRun(url, ["-hide_banner", "-encoders"], errors: true) { _ in }.result().lines
+        return encoders?.contains { $0.contains(" hevc_videotoolbox ") } == true
     }
 }
 

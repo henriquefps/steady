@@ -361,16 +361,6 @@
         }
       }
     },
-    "Checking the quality": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conferindo a qualidade"
-          }
-        }
-      }
-    },
     "Choose Folder…": {
       "localizations": {
         "pt-BR": {

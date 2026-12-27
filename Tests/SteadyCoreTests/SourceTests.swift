@@ -68,9 +68,9 @@ import Testing
         #expect(try store.record(for: clips[1]).exportedAt == nil)
     }
 
-    @Test func ffmpegWithoutVMAFDoesNotCount() async throws {
+    @Test func ffmpegWithoutTheEncoderDoesNotCount() async throws {
         let poor = scratch.url.appending(path: "ffmpeg")
-        try "#!/bin/bash\necho ' V..... hevc_videotoolbox  HEVC'\n".write(to: poor, atomically: true, encoding: .utf8)
+        try "#!/bin/bash\necho ' V..... libx265  HEVC'\n".write(to: poor, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: poor.path)
         #expect(await Tools.find(custom: [.ffmpeg: poor]).paths[.ffmpeg] != poor)
     }

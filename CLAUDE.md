@@ -12,7 +12,7 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   with the real clips and under the shared lock (one heavy job at a time):
   `STEADY_CLIPS_DIR=<folder> lockf -k /tmp/steady-heavy.lock scripts/verify.sh`
 - CI (GitHub's `macos-26` runner, Homebrew's FFmpeg) covers everything on generated clips, compression with
-  `hevc_videotoolbox` and VMAF and the real `steady` binary included. Only the owner's Mac covers what needs
+  `hevc_videotoolbox` and the real `steady` binary included. Only the owner's Mac covers what needs
   Gyroflow or real clips: stabilization (levels, sound, cut, level horizon), a real Pocket 3 clip, and the
   already-compressed clip. The size and speed numbers in ADR 0001 are measured by hand, by no test.
 - The app is `App/`, an Xcode target made by `xcodegen generate` from `project.yml` (the project file is not
@@ -56,7 +56,7 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   dark) and its "Show before you write": a screen shows state and choices, with very little text. Native
   controls stay native.
 - **No hard-coded UI strings**: English and Brazilian Portuguese from the start.
-- **One heavy job at a time** on the owner's Mac (an encode, a VMAF measure, a build): it is his daily
+- **One heavy job at a time** on the owner's Mac (an encode, a build): it is his daily
   desktop.
 - Releases, installs outside the build folder and anything signed with the owner's Apple account need
   his OK each time. Signing with his account runs in the Mac's own Terminal, by him.

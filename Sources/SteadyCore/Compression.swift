@@ -1,24 +1,44 @@
 import Foundation
 
-/// The recipe of ADR 0001: HEVC at the lowest quality that VMAF accepts.
+/// The recipe of ADR 0001: HEVC at one constant quality, under a ceiling that follows the source's bitrate.
 enum Compression {
     static let markerKey = "dev.hfps.hoard.compressed"
-    /// The encoder's real steps: a value between two of them makes the same file as one of them. None is under 60, where
-    /// fine detail is lost that VMAF does not punish.
-    static let qualities = [60, 62, 64, 66, 68, 70, 72, 74]
-    static let vmafTarget = 93.0
+    static let quality = 80
     static let largestResult = 0.8
     static let efficientBitsPerPixel = 0.15
+    /// Asked for under the ceiling, since the encoder's average comes out up to 4 % over on clips of a few seconds.
+    static let averageMargin = 0.96
 
-    /// The one place that chooses how a size is judged, the same as hoard-server's: above 2.7K the 4K model.
-    static func vmafModel(width: Int, height: Int) -> String {
-        is4K(width: width, height: height) ? "vmaf_4k_v0.6.1" : "vmaf_v0.6.1"
+    enum Recipe {
+        case quality(Int)
+        /// An average, in bits per second.
+        case bitRate(Int)
+
+        var quality: Int? { if case .quality(let value) = self { value } else { nil } }
+        var bitRate: Int? { if case .bitRate(let value) = self { value } else { nil } }
+        var arguments: [String] {
+            switch self {
+            case .quality(let value): ["-q:v", "\(value)"]
+            case .bitRate(let value): ["-b:v", "\(value)"]
+            }
+        }
     }
 
-    static func is4K(width: Int, height: Int) -> Bool { width * height > 2720 * 1530 }
+    static func isEfficient(_ probe: Probe) -> Bool { ["hevc", "av1", "vp9", "vvc"].contains(probe.video?.codec_name) }
 
-    static func marker(quality: Int) -> String {
-        "v1, hevc-vt\(quality), \(Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().dateSeparator(.dash)))"
+    /// The most the result's picture may take, in bits per second: half of the source's, or all of it when the source's codec
+    /// is as efficient as the result's. Nil when the source does not say.
+    static func ceiling(_ probe: Probe) -> Double? {
+        probe.videoBitRate > 0 ? probe.videoBitRate * (isEfficient(probe) ? 1 : 0.5) : nil
+    }
+
+    /// `v1, hevc-vt80, <date>`, or `v1, hevc-vt-24600k, <date>` for an average bitrate.
+    static func marker(_ recipe: Recipe) -> String {
+        let name = switch recipe {
+        case .quality(let value): "\(value)"
+        case .bitRate(let value): "-\(value / 1000)k"
+        }
+        return "v1, hevc-vt\(name), \(Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().dateSeparator(.dash)))"
     }
 
     /// Why a clip is already as small as the recipe would make it.
@@ -30,31 +50,6 @@ enum Compression {
               video.fps > 0, probe.videoBitRate > 0 else { return nil }
         let bits = probe.videoBitRate / (Double(width * height) * video.fps)
         return bits < efficientBitsPerPixel ? .efficientAlready(bitsPerPixel: bits) : nil
-    }
-
-    /// What one step is worth in VMAF around the target, and how far off that can be, as measured on real clips.
-    static let stepWorth = 0.78, stepError = 0.1
-
-    /// From the scores measured so far, by step: the lowest step that reaches the target, and whether that is certain or
-    /// which step to measure to make it so.
-    static func choice(among count: Int, scores: [Int: Double]) -> (step: Int, measure: Int?) {
-        func estimate(_ step: Int) -> (score: Double, error: Double) {
-            guard let near = scores.min(by: { abs($0.key - step) < abs($1.key - step) }) else { return (0, .infinity) }
-            return (near.value + Double(step - near.key) * stepWorth, Double(abs(step - near.key)) * stepError)
-        }
-        let best = (0..<count).first { estimate($0).score >= vmafTarget } ?? count - 1
-        let isEnough = estimate(best), isShort = estimate(best - 1)
-        if isEnough.error > 0, isEnough.score - vmafTarget < isEnough.error { return (best, best) }
-        if best > 0, isShort.error > 0, vmafTarget - isShort.score < isShort.error { return (best, best - 1) }
-        return (best, nil)
-    }
-
-    /// Five pieces of 1 s, spread over the picture; all of a very short one.
-    static func pieces(of picture: Media) -> [Media] {
-        guard picture.duration > 6 else { return [picture] }
-        return (0..<5).map { index in
-            Media(url: picture.url, start: picture.start + picture.duration * (Double(index) + 0.5) / 5 - 0.5, duration: 1)
-        }
     }
 }
 
@@ -78,10 +73,5 @@ struct Media: Equatable {
     var input: [String] {
         (start > 0 ? ["-ss", String(format: "%.6f", max(0, start - 0.0005))] : [])
             + ["-t", String(format: "%.6f", duration), "-noautorotate", "-i", url.path]
-    }
-
-    /// The start of a filter graph: the pictures of the first `count` inputs, one after the other.
-    static func joined(_ count: Int) -> String {
-        count == 1 ? "[0:V:0]null" : (0..<count).map { "[\($0):V:0]" }.joined() + "concat=n=\(count)"
     }
 }

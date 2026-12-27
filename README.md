@@ -11,7 +11,7 @@ treatment.
 | Trim | Keeps the part of a clip between two handles |
 | Stabilize | [Gyroflow](https://gyroflow.xyz)'s automatic stabilization, from the camera's own motion data |
 | Audio mix | Mixes a DJI Pocket 3's external microphone with the camera's own sound |
-| Compress | Re-encodes any video to HEVC at a measured quality (VMAF 93), usually 60 to 90 % smaller |
+| Compress | Re-encodes any video to HEVC at one high quality, at most half the bitrate of an H.264 original |
 | Export | One clip or a whole selection, to the folder you choose |
 
 Steady only reads from a camera or card, and never changes or deletes an original.
@@ -26,7 +26,7 @@ The product is defined in [`docs/product.md`](docs/product.md), the engine in
 ## Requirements
 
 A Mac with Apple silicon and macOS 26, [Gyroflow](https://gyroflow.xyz) in Applications (only to stabilize),
-and an FFmpeg with `libvmaf` and `hevc_videotoolbox` (`brew install ffmpeg`). Building needs Xcode 26,
+and an FFmpeg with `hevc_videotoolbox` (`brew install ffmpeg`). Building needs Xcode 26,
 and the app also XcodeGen (`brew install xcodegen`).
 
 ## Build and run

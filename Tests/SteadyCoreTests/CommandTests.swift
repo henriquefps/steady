@@ -26,7 +26,7 @@ private final class Here {}
         let clip = scratch.url.appending(path: "a.mp4"), out = try scratch.folder("out")
         try makeClip(clip, seconds: 3)
         let text = try run(steady, ["export", clip.path, "--to", out.path, "--start", "1"])
-        #expect(text.contains("trimmed, compressed, VMAF 9"))
+        #expect(text.contains("trimmed, compressed at "))
         #expect(try names(in: out) == ["a.json", "a.mp4"])
     }
 

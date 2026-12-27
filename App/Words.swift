@@ -38,7 +38,6 @@ extension ExportStep {
         case .stabilize: String(localized: "Stabilizing")
         case .mixAudio: String(localized: "Mixing the sound")
         case .compress: String(localized: "Compressing")
-        case .measure: String(localized: "Checking the quality")
         case .write: String(localized: "Writing")
         }
     }

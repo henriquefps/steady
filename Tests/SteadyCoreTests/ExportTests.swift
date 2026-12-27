@@ -34,24 +34,18 @@ import Testing
         #expect(abs(beepAt - 1) < 0.04)
     }
 
-    /// Long enough to be judged on samples, 10-bit and HLG so that nothing about the picture may be lost.
-    @Test(.needsEncoder) func compressedFileKeepsQualityAndIdentity() async throws {
+    /// 10-bit and HLG, so that nothing about the picture may be lost.
+    @Test(.needsEncoder) func compressedFileKeepsTheClipsIdentity() async throws {
         let source = scratch.url.appending(path: "phone.mov")
-        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=20", "-f", "lavfi", "-i", "sine=d=20",
-                   "-c:v", "libx265", "-preset", "ultrafast", "-crf", "6", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
+        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=3", "-f", "lavfi", "-i", "sine=d=3",
+                   "-c:v", "libx265", "-preset", "ultrafast", "-crf", "1", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
                    "-x265-params", "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:range=limited",
                    "-colorspace", "bt2020nc", "-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-color_range", "tv",
                    "-c:a", "aac", "-metadata", "creation_time=2026-05-04T13:00:00Z", "-metadata", "make=Acme", "-metadata", "model=One",
                    "-metadata", "location=+10.0000+020.0000/", source.path)
         let recorded = Date(timeIntervalSince1970: 1_700_000_000)
         try FileManager.default.setAttributes([.modificationDate: recorded], ofItemAtPath: source.path)
-        let (url, description) = try await export(Clip(at: source), Edits(), to: out)
-
-        let full = try ffmpeg("-i", url.path, "-i", source.path, "-lavfi", "[0:v][1:v]libvmaf=n_threads=8", "-f", "null", "-")
-        let vmaf = try #require(full.firstMatch(of: /VMAF score: ([\d.]+)/).flatMap { Double($0.1) })
-        #expect(vmaf >= 93)
-        #expect(description.vmafSampled == true)
-        #expect(abs(try #require(description.vmaf) - vmaf) < 1)
+        let url = try await export(Clip(at: source), Edits(), to: out).url
 
         let made = try await probe(url), video = try #require(made.video)
         #expect(video.codec_tag_string == "hvc1")
@@ -61,7 +55,7 @@ import Testing
         #expect(made.tags["com.apple.quicktime.make"] == "Acme")
         #expect(made.tags["com.apple.quicktime.model"] == "One")
         #expect(made.tags["com.apple.quicktime.location.ISO6709"] == "+10.0000+020.0000/")
-        #expect(made.tags["dev.hfps.hoard.compressed"]?.wholeMatch(of: /v1, hevc-vt\d\d, \d{4}-\d\d-\d\d/) != nil)
+        #expect(made.tags["dev.hfps.hoard.compressed"]?.wholeMatch(of: /v1, hevc-vt80, \d{4}-\d\d-\d\d/) != nil)
         #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == recorded)
 
         // What Steady compressed is not compressed again.
@@ -109,17 +103,41 @@ import Testing
 
     @Test(.needsEncoder) func videoThatWouldNotShrinkIsCopied() async throws {
         let source = try scratch.folder("source").appending(path: "squeezed.mp4")
-        try makeClip(source, seconds: 3, crf: 45)
+        try ffmpeg("-f", "lavfi", "-i", Self.detailed, "-c:v", "libx265", "-x265-params", "log-level=error", "-crf", "30", source.path)
         try await expectCopy(of: source) { if case .notSmaller(let ratio) = $0 { ratio > 0.8 } else { false } }
     }
 
-    /// One bar per clip: short tries, the whole clip and its measurement are all part of it.
+    static let plain = "testsrc2=s=1280x720:r=30:d=3", detailed = plain + ",noise=alls=30:allf=t"
+
+    /// Quality 80, unless its picture would take more than half of an H.264 source's bitrate, or all of an HEVC source's:
+    /// then the file stays under that, cut or not.
+    @Test(.needsEncoder, arguments: [
+        (plain, "libx264", "1", nil, 0.5), (detailed, "libx264", "25", nil, 0.5), (detailed, "libx264", "25", 1, 0.5),
+        (plain, "libx265", "1", 1, 1), (detailed, "libx265", "30", 1, 1),
+    ] as [(String, String, String, Double?, Double)])
+    func qualityYieldsToTheSourcesBitRate(picture: String, codec: String, crf: String, start: Double?, share: Double) async throws {
+        let source = scratch.url.appending(path: "a.mp4"), fits = picture == Self.plain
+        try ffmpeg("-f", "lavfi", "-i", picture, "-c:v", codec, "-preset", "ultrafast", "-crf", crf, "-pix_fmt", "yuv420p", source.path)
+        let result = try await export(Clip(at: source), Edits(start: start), to: out)
+        let made = try await probe(result.url), before = try await probe(source).videoBitRate
+        print("\(codec) \(Int(before / 1000)) kb/s to \(Int(made.videoBitRate / 1000))")
+        #expect(made.videoBitRate <= before * share)
+        #expect(result.description.quality == (fits ? 80 : nil))
+        let marker = try #require(made.tags["dev.hfps.hoard.compressed"])
+        #expect(marker.hasPrefix(fits ? "v1, hevc-vt80, " : "v1, hevc-vt-"))
+        // Room left under the ceiling is quality lost.
+        if !fits { #expect(made.videoBitRate > before * share * 0.85) }
+    }
+
+    /// One bar per clip, for one that needs a second pass too.
     @Test(.needsEncoder) func progressNeverGoesBack() async throws {
         let source = scratch.url.appending(path: "a.mp4"), seen = Mutex<[Double]>([])
-        try makeClip(source, seconds: 11)
-        _ = await Exporter(tools: Machine.tools).export([try Clip(at: source)], defaults: Edits(), to: out) { _, state in
+        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=12,noise=alls=30:allf=t", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", source.path)
+        let states = await Exporter(tools: Machine.tools).export([try Clip(at: source)], defaults: Edits(), to: out) { _, state in
             if case .running(_, let fraction) = state { seen.withLock { $0.append(fraction) } }
         }
+        guard case .exported(_, let description) = states[0] else { Issue.record("\(states)"); return }
+        #expect(description.videoBitRate != nil)
         let fractions = seen.withLock { $0 }
         #expect(fractions == fractions.sorted())
         #expect(try #require(fractions.last) > 0.7 && fractions.last! <= 1)
@@ -136,16 +154,6 @@ import Testing
         #expect(states == [.cancelled])
         #expect(try names(in: out).isEmpty)
         #expect(try workFolders(for: out) == before)
-    }
-
-    /// Above 2720 x 1530 pixels a picture is judged for 4K viewing, whichever way it is held.
-    @Test(.needsEncoder, arguments: [("2720x1530", "vmaf_v0.6.1"), ("1530x2720", "vmaf_v0.6.1"), ("2722x1530", "vmaf_4k_v0.6.1"), ("2160x3840", "vmaf_4k_v0.6.1")])
-    func modelFollowsThePictureSize(size: String, model: String) async throws {
-        let source = scratch.url.appending(path: "a.mp4")
-        try makeClip(source, seconds: 0.5, size: size, crf: 1)
-        let result = try await export(Clip(at: source), Edits(), to: out)
-        #expect(result.description.vmafModel == model)
-        #expect(try #require(result.description.vmaf) >= 93)
     }
 
     /// Held upright, a camera stores the picture vertical, or as usual with a mark that says to turn it.
@@ -284,7 +292,7 @@ import Testing
         }
         #expect(try sound(editable.url) == sound(clip.url))
         #expect(try await probe(compressed.url).audio.count == 1)
-        #expect(try #require(compressed.description.vmaf) >= 93)
+        #expect(try await probe(compressed.url).videoBitRate <= probe(clip.url).videoBitRate / 2)
         #expect(abs(cut.description.duration - 3) < 0.04)
         #expect(cut.description.stabilized && cut.description.horizonLevelled)
     }
