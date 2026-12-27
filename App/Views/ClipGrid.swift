@@ -33,7 +33,7 @@ struct ClipGrid: NSViewRepresentable {
         grid.setAccessibilityLabel(String(localized: "Clips"))
         grid.onOpen = { [weak coordinator = context.coordinator] in coordinator?.open($0) }
         grid.onToggle = { [weak coordinator = context.coordinator] in coordinator?.toggle($0) }
-        let scroll = NSScrollView()
+        let scroll = GridScroll()
         scroll.documentView = grid
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -43,6 +43,7 @@ struct ClipGrid: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let grid = scroll.documentView as? GridView else { return }
+        grid.isCovered = !isActive
         context.coordinator.update(self, grid)
         scroll.contentInsets.bottom = bottom
     }
@@ -84,7 +85,6 @@ struct ClipGrid: NSViewRepresentable {
             }
             let chosen = Set(new.cells.indices.filter { new.selection.contains(new.cells[$0].clip.id) }.map { IndexPath(item: $0, section: 0) })
             if grid.selectionIndexPaths != chosen { grid.selectionIndexPaths = chosen }
-            grid.isCovered = !new.isActive
             if new.isActive, !wasActive {
                 // Back from a clip's own screen, which may have gone on to a clip further away.
                 if let only = chosen.first, chosen.count == 1 { grid.show(only) }
@@ -121,9 +121,18 @@ struct ClipGrid: NSViewRepresentable {
     }
 }
 
+/// While the clip's own screen lies over the grid, a scroll on it is not the grid's: that one keeps its place.
+private final class GridScroll: NSScrollView {
+    private var isCovered: Bool { (documentView as? GridView)?.isCovered == true }
+    override func hitTest(_ point: NSPoint) -> NSView? { isCovered ? nil : super.hitTest(point) }
+    override func scrollWheel(with event: NSEvent) { if !isCovered { super.scrollWheel(with: event) } }
+}
+
 final class GridView: NSCollectionView {
     var onOpen: (Int) -> Void = { _ in }
     var onToggle: (Int) -> Void = { _ in }
+    /// The clip's own screen lies over it. It is not hidden or faded out for that: once it has been, VoiceOver no longer finds the
+    /// clips under the pointer.
     var isCovered = false
     private var wantsKeyboard = false
     /// Where a range starts: the last clip clicked without Shift.
@@ -145,6 +154,7 @@ final class GridView: NSCollectionView {
     }
 
     override var acceptsFirstResponder: Bool { !isCovered }
+    override func accessibilityChildren() -> [Any]? { isCovered ? [] : super.accessibilityChildren() }
 
     func takeKeyboard() {
         wantsKeyboard = window == nil

@@ -10,9 +10,7 @@ struct ClipsScreen: View {
         ZStack {
             // Stays below an open clip, so that the way back finds it where it was.
             clips
-                .opacity(library.opened == nil ? 1 : 0)
-                .accessibilityHidden(library.opened != nil)
-            if let clip = library.opened { ClipScreen(model: model, library: library, clip: clip) }
+            if let clip = library.opened { ClipScreen(model: model, library: library, clip: clip).background(Theme.background) }
         }
         .navigationTitle(Text(verbatim: library.opened?.name ?? library.name))
         .navigationSubtitle(library.opened.map { Text(verbatim: $0.facts) } ?? count)
@@ -54,12 +52,12 @@ struct ClipsScreen: View {
             }
         } else {
             VStack(spacing: 0) {
-                if model.isMissingFFmpeg { MissingFFmpeg() }
+                if model.isMissingFFmpeg { MissingFFmpeg().opacity(library.opened == nil ? 1 : 0) }
                 ClipGrid(
                     cells: library.shown.map { .init(clip: $0, mark: library.mark(of: $0)) }, selection: $library.selection,
                     isActive: library.opened == nil, bottom: library.selection.isEmpty ? 0 : barHeight, thumbnails: model.thumbnails, open: { library.open($0) })
                     .overlay(alignment: .bottom) {
-                        if !library.selection.isEmpty {
+                        if !library.selection.isEmpty, library.opened == nil {
                             SelectionBar(model: model, library: library)
                                 .padding(16)
                                 .onGeometryChange(for: Double.self) { $0.size.height } action: { barHeight = $0 }
