@@ -148,8 +148,6 @@ import SteadyCore
                 if let place = times.firstIndex(of: result.requestedTime), let image = try? result.image { frames[place] = image }
             }
             generator.cancelAllCGImageGeneration()
-            // Its reader is what the frames come through.
-            withExtendedLifetime(media) {}
         }
     }
 
