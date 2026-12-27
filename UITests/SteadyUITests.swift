@@ -80,7 +80,10 @@ final class SteadyUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         expect(back, "exists == false")
         // The keyboard is with the clips again, and the clip that was open is still selected.
-        expect(export, "label == 'Export 1 clip'")
+        expect(clip(1), "value == 1")
+        app.typeKey(.leftArrow, modifierFlags: [])
+        expect(clip(2), "value == 1")
+        expect(clip(1), "value == 0")
         app.typeKey(.escape, modifierFlags: [])
         expect(export, "exists == false")
         app.typeKey("1", modifierFlags: .command)
