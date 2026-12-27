@@ -13,11 +13,12 @@ struct TrimStrip: View {
     /// Seconds; what is kept, as it is now.
     let start: Double
     let end: Double
+    /// The handle the arrow keys move.
+    let chosen: Handle?
     /// Moves a handle; `done` when it is let go.
     let move: (Handle, Double, _ done: Bool) -> Void
     @State private var held: (handle: Handle, offset: Double)?
     @State private var wasPlaying: Bool?
-    @FocusState private var focus: Handle?
 
     private var duration: Double { max(clip.duration ?? 0, 0.001) }
     private var frame: Double { 1 / (clip.frameRate ?? 30) }
@@ -67,10 +68,11 @@ struct TrimStrip: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.muted)
-        .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue(Text(verbatim: player.time.asPreciseClock))
-        .accessibilityAdjustableAction { player.seek(min(max(0, player.time + ($0 == .increment ? 1 : -1) * duration / 20), duration - frame)) }
+        .accessibilityRepresentation {
+            Slider(value: Binding { min(player.time, duration) } set: { player.seek($0) }, in: 0...duration) { Text("Position") }
+                .accessibilityValue(Text(verbatim: player.time.asPreciseClock))
+                .accessibilityAdjustableAction { player.seek(min(max(0, player.time + ($0 == .increment ? 1 : -1) * duration / 20), duration - frame)) }
+        }
     }
 
     private func handle(_ handle: Handle, at x: Double, _ width: Double) -> some View {
@@ -79,15 +81,12 @@ struct TrimStrip: View {
             .fill(Theme.accentFill)
             .overlay { Capsule().fill(Theme.onAccentFill).frame(width: 2.5, height: 18) }
             .frame(width: Self.grip)
-            .overlay { if focus == handle { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.ring, lineWidth: 3).padding(-3) } }
+            .overlay { if chosen == handle { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.ring, lineWidth: 3).padding(-3) } }
             // Easier to take than it looks.
             .contentShape(.rect.inset(by: -5))
             .pointerStyle(.frameResize(position: handle == .start ? .leading : .trailing))
             .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("strip")).onChanged { drag in
-                if held == nil {
-                    held = (handle, drag.startLocation.x - x)
-                    player.pause()
-                }
+                if held == nil { held = (handle, drag.startLocation.x - x) }
                 let edge = drag.location.x - (held?.offset ?? 0) - (handle == .start ? 0 : Self.grip)
                 move(handle, edge / width * duration, false)
             }.onEnded { drag in
@@ -95,19 +94,12 @@ struct TrimStrip: View {
                 held = nil
                 move(handle, edge / width * duration, true)
             })
-            .focusable()
-            .focused($focus, equals: handle)
-            .focusEffectDisabled()
-            .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
-                let step = press.modifiers.contains(.shift) ? 1 : frame
-                move(handle, time + (press.key == .leftArrow ? -step : step), true)
-                return .handled
+            .accessibilityRepresentation {
+                Slider(value: Binding { time } set: { move(handle, $0, true) }, in: 0...duration) { Text(handle == .start ? "Start of the cut" : "End of the cut") }
+                    .accessibilityValue(Text(verbatim: time.asPreciseClock))
+                    .accessibilityIdentifier(handle == .start ? "cut-start" : "cut-end")
+                    .accessibilityAdjustableAction { move(handle, time + ($0 == .increment ? 1 : -1) * max(frame, duration / 50), true) }
             }
-            .accessibilityElement()
-            .accessibilityLabel(handle == .start ? "Start of the cut" : "End of the cut")
-            .accessibilityValue(Text(verbatim: time.asPreciseClock))
-            .accessibilityIdentifier(handle == .start ? "cut-start" : "cut-end")
-            .accessibilityAdjustableAction { move(handle, time + ($0 == .increment ? 1 : -1) * max(frame, duration / 50), true) }
             .offset(x: x)
     }
 }

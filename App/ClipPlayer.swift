@@ -42,6 +42,7 @@ import SteadyCore
     init(edits: EditStore, previews: Previews) {
         (self.edits, self.previews) = (edits, previews)
         stabilized.isMuted = true
+        original.isMuted = Launch.isMuted
         // Starting at an exact instant needs it; the file is on the Mac.
         stabilized.automaticallyWaitsToMinimizeStalling = false
         stabilized.preventsDisplaySleepDuringVideoPlayback = false
@@ -89,7 +90,8 @@ import SteadyCore
         time = start
         loading = Task {
             do {
-                let media = try await ClipMedia(of: clip)
+                let known = asked.cameraVolume > 0 ? try? edits.record(for: clip).audioOffset : nil
+                let media = try await ClipMedia(of: clip, offset: known)
                 if Task.isCancelled { return }
                 use(media)
                 play()
@@ -178,6 +180,9 @@ import SteadyCore
         original.rate = 0
         stabilized.rate = 0
         Task {
+            // A seek before the clip is ready would be lost.
+            while original.currentItem?.status == .unknown { try? await Task.sleep(for: .milliseconds(5)) }
+            if original.currentItem?.status == .failed { isUnplayable = true }
             while let next = wanted {
                 wanted = nil
                 async let first = original.seek(to: Self.at(next), toleranceBefore: .zero, toleranceAfter: .zero)

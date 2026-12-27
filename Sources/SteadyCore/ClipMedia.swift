@@ -80,7 +80,8 @@ final class ClipReader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
             (about.contentType, about.contentLength, about.isByteRangeAccessSupported) = (type, size, true)
         }
         if let data = request.dataRequest {
-            let end = data.requestsAllDataToEndOfResource ? size : data.requestedOffset + Int64(data.requestedLength)
+            // The player keeps in memory all it is given, and asks for the whole rest of the file: it gets a piece, and asks again.
+            let end = data.requestedOffset + min(size - data.requestedOffset, data.requestsAllDataToEndOfResource ? size : Int64(data.requestedLength), 16 << 20)
             var bytes = [UInt8](repeating: 0, count: 1 << 20)
             // The player drops requests as it moves; a dropped one must not go on reading the card.
             while data.currentOffset < end, !request.isCancelled {

@@ -11,6 +11,8 @@ struct ClipScreen: View {
     @State private var dragged: Edits?
     @State private var width = 1000.0
     @FocusState private var hasKeyboard: Bool
+    /// The handle the arrow keys move; without one they go through the clips.
+    @State private var handle: TrimStrip.Handle?
     @Environment(\.controlActiveState) private var window
 
     private var player: ClipPlayer { model.player }
@@ -45,17 +47,28 @@ struct ClipScreen: View {
         .focusable()
         .focused($hasKeyboard)
         .focusEffectDisabled()
-        .onKeyPress(keys: [.space, .leftArrow, .rightArrow, .escape], phases: .down, action: press)
+        .onKeyPress(keys: [.space, .leftArrow, .rightArrow, .escape], phases: [.down, .repeat], action: press)
+        .onKeyPress(.tab, phases: .down) { press in
+            // The handles come first, and then whatever the system goes to.
+            let isBack = press.modifiers.contains(.shift)
+            guard canTrim, isBack ? handle != nil : handle != .end else {
+                handle = nil
+                return .ignored
+            }
+            handle = isBack ? (handle == .end ? .start : nil) : (handle == nil ? .start : .end)
+            return .handled
+        }
         .onKeyPress(characters: CharacterSet(charactersIn: "oO"), phases: [.down, .up]) { press in
             guard press.modifiers.subtracting([.shift, .capsLock]).isEmpty else { return .ignored }
             player.showsOriginal = press.phase == .down
             return .handled
         }
         .onChange(of: window) { player.showsOriginal = false }
-        .onAppear { hasKeyboard = true }
+        // Once it is in the window: before that nothing can have the keyboard.
+        .task { hasKeyboard = true }
         .onDisappear { player.close() }
         .onChange(of: clip.id) {
-            dragged = nil
+            (dragged, handle) = (nil, nil)
             hasKeyboard = true
         }
         .onChange(of: Shown(clip: clip, edits: edits, isSettled: dragged == nil, isConnected: library.isConnected, tools: model.tools?.paths), initial: true) { _, now in
@@ -70,9 +83,17 @@ struct ClipScreen: View {
     private func press(_ key: KeyPress) -> KeyPress.Result {
         guard key.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch key.key {
+        case .space where key.phase == .repeat: break
         case .space: player.togglePlaying()
         case .escape: model.closeClip(of: library)
-        default: library.neighbour(key.key == .leftArrow ? -1 : 1).map(library.open)
+        default:
+            let step = key.key == .leftArrow ? -1 : 1
+            if let handle {
+                // A frame, or a second.
+                move(handle, to: (handle == .start ? start : end) + Double(step) * (key.modifiers.contains(.shift) ? 1 : 1 / (clip.frameRate ?? 30)), done: true)
+            } else {
+                library.neighbour(step).map(library.open)
+            }
         }
         return .handled
     }
@@ -101,7 +122,10 @@ struct ClipScreen: View {
                 } else {
                     Picture(player: player, showsStabilized: player.isStabilized)
                         .contentShape(.rect)
-                        .onTapGesture { player.togglePlaying() }
+                        .onTapGesture {
+                            hasKeyboard = true
+                            player.togglePlaying()
+                        }
                         .accessibilityElement()
                         .accessibilityLabel(Text(verbatim: clip.name))
                         .accessibilityIdentifier("picture")
@@ -133,7 +157,7 @@ struct ClipScreen: View {
                     .buttonStyle(SecondaryButtonStyle(compact: true))
                     .disabled(edits.start == nil && edits.end == nil)
             }
-            TrimStrip(clip: clip, player: player, start: start, end: end, move: move)
+            TrimStrip(clip: clip, player: player, start: start, end: end, chosen: handle, move: move)
             HStack(spacing: 10) {
                 Button { player.togglePlaying() } label: {
                     (player.isPlaying ? PhosphorIcon.pause : .play).image().frame(width: 28, height: 28).contentShape(.rect)
@@ -160,6 +184,7 @@ struct ClipScreen: View {
     private func move(_ handle: TrimStrip.Handle, to time: Double, done: Bool) {
         let fps = clip.frameRate ?? 30, frame = 1 / fps
         var new = edits
+        player.pause()
         switch handle {
         case .start:
             let first = min(max(0, (time * fps).rounded()), (end * fps).rounded() - 1)
@@ -170,8 +195,8 @@ struct ClipScreen: View {
             new.end = last >= (duration * fps).rounded() ? nil : last / fps
             player.seek(last / fps - frame)
         }
-        // After a drag the arrow keys go through the clips again; Tab gives them to a handle.
-        if done, dragged != nil { hasKeyboard = true }
+        // After a drag the arrow keys go through the clips; Tab gives them to a handle.
+        if dragged != nil { (self.handle, hasKeyboard) = (nil, true) }
         if done { save { $0 = new } } else { dragged = new }
     }
 

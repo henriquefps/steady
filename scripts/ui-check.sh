@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$(mktemp -d /tmp/steady-ui.XXXXXX)"; card="/Volumes/STEADY_UI"
 trap 'kill %1 2>/dev/null || true; hdiutil detach -quiet "$card" -force 2>/dev/null || true; rm -rf "$work"' EXIT
-mkdir -p "$work/out" "$work/quit"
+mkdir -p "$work/out" "$work/cut" "$work/quit"
 scripts/sample-cards.sh "$work/cards" 4
 hdiutil create -quiet -srcfolder "$work/cards/sony" -volname STEADY_UI -fs ExFAT -format UDRW "$work/card.dmg"
 contents() { (cd "$card" && find PRIVATE -type f -exec stat -f '%N %m %z' {} + -exec shasum {} + | sort); }
@@ -20,6 +20,12 @@ contents | diff "$work/before" - || {
   exit 1
 }
 [ "$(ls "$work/out")" = "$(printf 'C000%s\n' 2.json 2.mp4 3.json 3.mp4 4.json 4.mp4)" ] || { echo "ui-check: not the expected files:" >&2; ls -la "$work/out" >&2; exit 1; }
+# The trimmed clip has the length the window showed ("0:03.9 of 0:05.0"), the other one is whole.
+length() { PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 "$1"; }
+for pair in "C0003 $(sed 's/^0:\([0-9.]*\).*/\1/' "$work/kept")" "C0002 8.0"; do
+  read -r name wanted <<< "$pair"; made="$(length "$work/cut/$name.mp4")"
+  awk -v a="$made" -v b="$wanted" 'BEGIN { exit !(b > 0 && a - b < 0.06 && b - a < 0.06) }' || { echo "ui-check: $name has $made s, the window said $wanted s" >&2; exit 1; }
+done
 # Quitting leaves whole clips only.
 for file in "$work"/quit/*.mp4; do [ ! -e "$file" ] || [ -e "${file%.mp4}.json" ] || { echo "ui-check: unfinished $file" >&2; exit 1; }; done
 echo "ui-check: ok"

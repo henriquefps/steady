@@ -84,6 +84,7 @@ struct ClipGrid: NSViewRepresentable {
             }
             let chosen = Set(new.cells.indices.filter { new.selection.contains(new.cells[$0].clip.id) }.map { IndexPath(item: $0, section: 0) })
             if grid.selectionIndexPaths != chosen { grid.selectionIndexPaths = chosen }
+            grid.isCovered = !new.isActive
             if new.isActive, !wasActive {
                 // Back from a clip's own screen, which may have gone on to a clip further away.
                 if let only = chosen.first, chosen.count == 1 { grid.show(only) }
@@ -123,6 +124,7 @@ struct ClipGrid: NSViewRepresentable {
 final class GridView: NSCollectionView {
     var onOpen: (Int) -> Void = { _ in }
     var onToggle: (Int) -> Void = { _ in }
+    var isCovered = false
     private var wantsKeyboard = false
     /// Where a range starts: the last clip clicked without Shift.
     private var anchor: Int?
@@ -141,6 +143,8 @@ final class GridView: NSCollectionView {
         guard let frame = layoutAttributesForItem(at: path)?.frame, !visibleRect.contains(frame) else { return }
         scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
     }
+
+    override var acceptsFirstResponder: Bool { !isCovered }
 
     func takeKeyboard() {
         wantsKeyboard = window == nil
