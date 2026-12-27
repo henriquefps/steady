@@ -12,15 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: brew install ffmpeg xcodegen
-      - run: |
-          swift build --build-tests 2>&1 | tail -1
-          script -q t.log swift test --skip-build --no-parallel > /dev/null 2>&1 &
-          for i in $(seq 100); do sleep 5; kill -0 $! 2>/dev/null || break; done
-          if kill -0 $! 2>/dev/null; then
-            ps axo pid,etime,command | grep -E "ffmpeg|ffprobe|swiftpm|hdiutil|steady" | grep -v grep | cut -c1-400
-            p=$(pgrep -f swiftpm-testing-helper | tail -1); sample $p 2 -file s.txt >/dev/null 2>&1; grep -vE "^ *$" s.txt | sed -n '1,260p'; pkill -9 -f swiftpm-testing; pkill -9 -f "swift-test"
-          fi
-          grep -vE "^\s*$" t.log | tail -120
+      - run: scripts/verify.sh
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
