@@ -119,6 +119,8 @@ final class GridView: NSCollectionView {
     private var wantsKeyboard = false
     /// Where a range starts: the last clip clicked without Shift.
     private var anchor: Int?
+    /// Where the arrow keys go from: the last clip clicked or reached.
+    private var lead: Int?
 
     func takeKeyboard() {
         wantsKeyboard = window == nil
@@ -133,6 +135,7 @@ final class GridView: NSCollectionView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        lead = indexPathForItem(at: point)?.item
         if let path = indexPathForItem(at: point), let cell = item(at: path)?.view as? ClipCellView {
             if cell.isOnCheckbox(cell.convert(event.locationInWindow, from: nil)) {
                 window?.makeFirstResponder(self)
@@ -150,15 +153,38 @@ final class GridView: NSCollectionView {
     }
 
     override func keyDown(with event: NSEvent) {
-        let isArrow = event.specialKey.map { [.upArrow, .downArrow, .leftArrow, .rightArrow].contains($0) } ?? false
-        if isArrow, selectionIndexPaths.isEmpty, numberOfItems(inSection: 0) > 0 {
-            // Without a selection the arrows have nowhere to start from.
-            select([indexPathsForVisibleItems().min() ?? IndexPath(item: 0, section: 0)])
+        let items = numberOfItems(inSection: 0)
+        if let step = step(for: event), items > 0 {
+            // Without a selection the arrows start from the first clip in sight.
+            guard let from = selectionIndexPaths.isEmpty ? nil : lead ?? selectionIndexPaths.min()?.item else {
+                return move(to: indexPathsForVisibleItems().min()?.item ?? 0, extending: false)
+            }
+            if (0..<items).contains(from + step) { move(to: from + step, extending: event.modifierFlags.contains(.shift)) }
         } else if event.specialKey == .carriageReturn || event.specialKey == .enter, selectionIndexPaths.count == 1, let path = selectionIndexPaths.first {
             onOpen(path.item)
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    /// How far an arrow key goes, in clips.
+    private func step(for event: NSEvent) -> Int? {
+        let row = (0..<numberOfItems(inSection: 0)).prefix { layoutAttributesForItem(at: IndexPath(item: $0, section: 0))?.frame.minY == layoutAttributesForItem(at: IndexPath(item: 0, section: 0))?.frame.minY }.count
+        return switch event.specialKey {
+        case .leftArrow: -1
+        case .rightArrow: 1
+        case .upArrow: -row
+        case .downArrow: row
+        default: nil
+        }
+    }
+
+    private func move(to item: Int, extending: Bool) {
+        if !extending || anchor == nil { anchor = extending ? lead : item }
+        let start = anchor ?? item
+        lead = item
+        select(Set((min(start, item)...max(start, item)).map { IndexPath(item: $0, section: 0) }))
+        scrollToItems(at: [IndexPath(item: item, section: 0)], scrollPosition: .nearestHorizontalEdge.union(.nearestVerticalEdge))
     }
 
     private func select(_ paths: Set<IndexPath>) {
