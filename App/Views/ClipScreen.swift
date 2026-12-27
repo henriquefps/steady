@@ -66,7 +66,7 @@ struct ClipScreen: View {
         .onChange(of: window) { player.showsOriginal = false }
         // Once it is in the window: before that nothing can have the keyboard.
         .task { hasKeyboard = true }
-        .onDisappear { player.close() }
+        .onDisappear { player.close(clip) }
         .onChange(of: clip.id) {
             (dragged, handle) = (nil, nil)
             hasKeyboard = true

@@ -106,7 +106,7 @@ import SteadyCore
     private func showFirst() { place = (cameras + folders).first { $0.isConnected }.map { .source($0.id) } }
 
     private func letGo(of volume: URL?) {
-        guard let volume, let library, library.source.url.path.hasPrefix(volume.path), library.opened != nil else { return }
+        guard let volume, let library, (library.source.url.path + "/").hasPrefix(volume.path + "/"), library.opened != nil else { return }
         player.close()
         library.isConnected = false
         // The disk may stay after all.

@@ -76,6 +76,9 @@ import SteadyCore
         if isSettled, edits.stabilize, clip.frameRate != nil, let tools { makePreview(clip, edits, tools) } else { dropPreview() }
     }
 
+    /// A screen that goes away lets go of its own clip only: another one's may be here already.
+    func close(_ clip: Clip) { if clip.url == self.clip?.url { close() } }
+
     /// Lets go of the clip: its file, its frames, and the work being done for it.
     func close() {
         for task in [loading, drawing, adding] { task?.cancel() }
