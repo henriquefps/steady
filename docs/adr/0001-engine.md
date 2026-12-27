@@ -14,13 +14,12 @@ Steady does not reimplement stabilization or encoding. It runs two programs and 
 
 - **Gyroflow** (`Gyroflow.app/Contents/MacOS/gyroflow`, GPL-3.0) for stabilization, through its command
   line. Steady runs it as a separate program and does not link its code.
-- **FFmpeg** (with `hevc_videotoolbox` and `libvmaf`) for trimming, the audio mix, compression and the
-  quality measurement.
+- **FFmpeg** (with `hevc_videotoolbox`) for trimming, the audio mix and compression.
 
 Both are installed on the Mac, not shipped with Steady. Each program (`ffmpeg`, `ffprobe`, `gyroflow`) is
 looked for at the path the user set, then in `/Applications/Gyroflow.app`, `~/.local/bin`,
 `/opt/homebrew/bin` and `/usr/local/bin`, since an app started from Finder does not get the shell's PATH. An
-FFmpeg without `libvmaf` or `hevc_videotoolbox` does not count as found. A missing tool is reported as such,
+FFmpeg without `hevc_videotoolbox` does not count as found. A missing tool is reported as such,
 with what to install.
 
 The engine is a Swift library, `SteadyCore`, tested without the window. The window and the `steady` command,
@@ -56,30 +55,29 @@ for scripts and agents, are its callers.
 
 ### Compression
 
-The recipe, the same in spirit as hoard-server's (hoard ADR 0025):
+The recipe, chosen by the owner on samples of his own clips:
 
 - HEVC, `hvc1` tag; a 10-bit source stays 10-bit; the picture's colour labels are carried over unchanged.
-- Constant quality with `hevc_videotoolbox`: the lowest `-q:v` at which **VMAF reaches 93**, up to 74. The model is
-  hoard-server's choice: `vmaf_4k_v0.6.1` above 2720 × 1530 pixels, the default one up to there, whichever way the
-  picture is held. Each result's description file names it.
-- **The encoder has steps**: from 60 up they are 60, 62, 64, 66, 68, 70, 72, 74. A value between two of them makes the
-  same file as one of them. Near the target a step is worth 0.73 to 0.81 of VMAF, and in 4K up to twice the size.
-- **No picture size goes under q 60**, 4K included. A 4K clip at q 53 scored 93.4 with the 4K model, and seen by eye at
-  full size it had visibly lost fine detail that q 60 keeps. The model does not punish that loss, so the score alone
-  cannot decide down there.
-- **The step is chosen on five pieces of 1 s**, joined, for every 4K clip and for others longer than 10 s. One or two
-  measurements are usually enough, since the rest follows from what a step is worth. Then the whole clip is encoded.
-- **The result is judged over its whole length**: every frame up to 15 s, every fifth frame of a longer clip, which
-  then has to reach 93.15. If it falls short, the whole clip is encoded again, higher.
-- Frames are compared by their order, not their time: a rounded time pairs a frame with its neighbour, and a good
-  piece then scores 75.
+- **Constant quality with `hevc_videotoolbox`, `-q:v 80`, for every picture size.**
+- **A ceiling on the picture's bitrate**: half of the source's for H.264 and other older codecs; all of the source's for
+  HEVC, AV1, VP9 and VVC, which start out about twice as efficient. It is bitrate against bitrate, so a cut clip follows
+  the same rule. A clip that quality 80 would take over its ceiling is encoded at an average bitrate instead (`-b:v`).
+- **Only the encode at quality 80 tells whether it fits**, so it always comes first, and the encoder stops (`-fs`) once the
+  file has more bytes than the whole clip may take. A clip that fits is encoded once and always gets quality 80; the
+  others pay for the part before the stop, about a third of a pass in 4K.
+- The average asked for is 96 % of the ceiling, since the encoder's comes out up to 4 % over in clips of a few seconds.
+  When the file is still over, it is encoded again with the average lowered by as much, up to three times in all.
+- **No quality score chooses anything.** On the owner's dim, noisy scenes VMAF saturates: it gave 94 to 99 to files at
+  quality 60 whose skin and cloth had visibly lost their texture. At quality 80 Full HD takes 9.9 to 37 Mb/s depending on
+  the scene and 4K about 132 Mb/s, more than the 97 Mb/s it was recorded at, hence the ceiling.
 - Audio is copied, except PCM and mixed audio, which become AAC-LC 256k.
 - The original's date, place, camera and other tags are written as QuickTime keys, the camera as
   `com.apple.quicktime.make` and `.model`, which hoard-server reads. Steady writes the keys itself: FFmpeg's
   `use_metadata_tags` also writes a second copy of the date, and readers then see "date;date". The file's
   modification date is the original's.
-- The marker is one of those keys: `dev.hfps.hoard.compressed` = `v1, hevc-vt<q>, <yyyy-MM-dd>`, so
-  hoard-server never compresses the file again.
+- The marker is one of those keys: `dev.hfps.hoard.compressed` = `v1, <recipe>, <yyyy-MM-dd>`, where the recipe
+  is `hevc-vt80`, or `hevc-vt-<n>k` for an average of n kb/s. hoard-server never compresses a file that has it. The
+  description file says the same in `quality` or `videoBitRate`.
 - **Copy** a video that compressing would not help: one that carries the marker, or an HEVC or AV1 stream under 0.15
   bits per pixel, or one whose result is not at least 20 % smaller. The original goes to the folder byte for byte,
   under its own name, extension and date, and the description file says that it was copied and why. It counts as
@@ -88,32 +86,15 @@ The recipe, the same in spirit as hoard-server's (hoard ADR 0025):
 With compression off the file is a `.mov` for further editing: the picture and sound as recorded, Gyroflow's
 150 Mb/s picture when stabilized, or HEVC at `-q:v 85` when only cut (a cut on any frame needs a new encode).
 
-Measured by hand before the first line of code, in steps of 5 and with the default model for every size:
+Whole exports by Steady, on the test machine (M4 Pro):
 
-| Clips | Before | After | Saved | VMAF | Encode time |
+| Clip | Export | Before | After | Picture | Time |
 |---|---|---|---|---|---|
-| 7 × Full HD, H.264 50 Mb/s | 1 652 MB | 150 MB | 90.9 % (80 to 97 per clip) | 95 to 99 at q 60 | 64 s for 266 s |
-| 7 × 4K, H.264 100 Mb/s | 1 956 MB | 658 MB | 66.3 % (59 to 90 per clip) | 93.5 to 95 at q 65 to 70 | 86 s for 163 s |
-| 1 × Pocket 3 2.7K, H.264 44 Mb/s | 52 MB | 5.3 MB | 90 % | 93.4 at q 60 | 2.7 s for 9 s |
-
-The Sony card's 4K clips and two Full HD ones, exported by Steady, compress only, with VMAF on every frame of the result:
-
-| Clip | Before | After | `q` | VMAF, 4K model |
-|---|---|---|---|---|
-| 4K, 4.5 s | 58.7 MB | 3.7 MB | 60 | 95.2 |
-| 4K, 6.5 s | 83.9 MB | 8.1 MB | 60 | 95.9 |
-| 4K, 10 s | 130 MB | 6.5 MB | 60 | 93.6 |
-| 4K, 12 s | 151 MB | 13.2 MB | 62 | 93.3 |
-| 4K, 16.5 s | 209.7 MB | 11.8 MB | 60 | 93.2 |
-| 4K, 17.5 s | 218.1 MB | 8.5 MB | 60 | 93.7 |
-| 4K, 96 s | 1.2 GB | 100.8 MB | 60 | 93.2 |
-| | | | | **VMAF, default model** |
-| Full HD, 27 s | 172 MB | 33.9 MB | 60 | 99.1 |
-| Full HD, 75 s | 507.5 MB | 16.5 MB | 60 | 94.4 |
-
-VMAF on every fifth frame against every frame, whichever frame it starts at: at most 0.16 apart on a 12 s clip and
-0.05 on clips of 75 and 86 s. Five pieces of a clip can be 0.95 off, always by about the same at every quality: good
-to choose with, not to judge with.
+| Full HD, 8.5 s | compress | 58.7 MB, 49 Mb/s | 24.9 MB | 23.2 Mb/s, quality 80 | 1.6 s |
+| Full HD, 8.5 s | stabilize, compress | 58.7 MB, 49 Mb/s | 23.8 MB | 22.1 Mb/s, quality 80 | 6.2 s |
+| 4K, 12 s | compress | 151 MB, 97 Mb/s | 71.2 MB | 47.1 Mb/s, ceiling | 10.8 s |
+| 4K, 12 s | stabilize, compress | 151 MB, 97 Mb/s | 70.9 MB | 47.0 Mb/s, ceiling | 21.3 s |
+| Pocket 3 2.7K, 9.2 s | compress | 54.7 MB, 44 Mb/s | 24.8 MB | 21.3 Mb/s, ceiling | 5.7 s |
 
 ### Vertical and turned clips
 
@@ -213,16 +194,8 @@ compression off it stays PCM. With Microphone at 100 % and Camera at 0 % the cli
 - Steady depends on two programs it does not control. Each run's result is checked (the file exists, has
   the expected duration and streams), and a new Gyroflow version is accepted only after
   `scripts/levels-check.sh` passes.
-- A stabilized clip is encoded twice (Gyroflow at a high bitrate, then the compression). Full HD is exported faster
-  than real time, and so is a long 4K clip; a short 4K clip takes two to four times its duration, since choosing the
-  quality costs the same for any length. Whole exports, on the test machine:
-
-| Clip | Export | Time | Saved | VMAF on every frame |
-|---|---|---|---|---|
-| Full HD, 8.5 s, 58.7 MB | compress | 3.0 s | 90.1 % | 97.7 at q 60 |
-| Full HD, 8.5 s, 58.7 MB | stabilize, compress | 8.2 s | 90.3 % | 98.9 at q 60 |
-| 4K, 12 s, 151 MB | compress | 23 s | 91.2 % | 93.3 at q 62 |
-| 4K, 12 s, 151 MB | stabilize, compress | 36 s | 82.3 % | 93.2 at q 66 |
-| 4K, 96 s, 1.2 GB, read by cable | compress | 91 s | 91.6 % | 93.2 at q 60 |
+- A stabilized clip is encoded twice (Gyroflow at a high bitrate, then the compression), and a clip that meets its
+  ceiling is started once more. Compressing takes less than the clip's duration; stabilizing a 4K clip as well takes
+  almost twice its duration.
 
 - The licence of Steady's own code is not bound by Gyroflow's, since Gyroflow runs as a separate program.

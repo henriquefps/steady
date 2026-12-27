@@ -34,7 +34,7 @@ folder of treated clips at the end, for posting or for a separate editing step d
 | Trim | Keeps the part between two handles on a strip of the clip's frames | every clip |
 | Stabilize | Gyroflow's automatic stabilization from the camera's motion data, with an optional level horizon | clips with motion data Gyroflow reads (Sony ZV-E10) |
 | Audio mix | Two volumes, Microphone and Camera, when the clip has both recordings | DJI Pocket 3 clips recorded with an external microphone |
-| Compress | Re-encodes to HEVC with the recipe in [ADR 0001](adr/0001-engine.md) | **any video**, from any camera |
+| Compress | Re-encodes to HEVC at one high quality, never above half the bitrate of an H.264 original ([ADR 0001](adr/0001-engine.md)) | **any video**, from any camera |
 | Export | Writes the result to the chosen folder, with the original's date, place and camera | everything |
 
 Compression is a tool of its own: a clip can be only compressed. **A selected clip always

@@ -1,0 +1,69 @@
+name: Steady
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+
+packages:
+  SteadyPackage:
+    path: .
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+
+targets:
+  # Not named "Steady": the package's `steady` command has a scheme of its own.
+  SteadyApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: [Fonts]
+      - path: App/Fonts
+        type: folder
+    dependencies:
+      - package: SteadyPackage
+        product: SteadyCore
+    settings:
+      base:
+        PRODUCT_NAME: Steady
+        PRODUCT_MODULE_NAME: SteadyApp
+        PRODUCT_BUNDLE_IDENTIFIER: dev.hfps.steady
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video
+        INFOPLIST_KEY_NSRemovableVolumesUsageDescription: Steady reads the clips on your camera or card.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_EMIT_LOC_STRINGS: YES
+      configs:
+        # Window size and the like, away from the owner's.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: dev.hfps.steady.debug
+  SteadyUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    dependencies:
+      - target: SteadyApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.hfps.steady.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  SteadyApp:
+    build:
+      targets:
+        SteadyApp: all
+        SteadyUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [SteadyUITests]

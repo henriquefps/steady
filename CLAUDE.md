@@ -12,9 +12,19 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   with the real clips and under the shared lock (one heavy job at a time):
   `STEADY_CLIPS_DIR=<folder> lockf -k /tmp/steady-heavy.lock scripts/verify.sh`
 - CI (GitHub's `macos-26` runner, Homebrew's FFmpeg) covers everything on generated clips, compression with
-  `hevc_videotoolbox` and VMAF and the real `steady` binary included. Only the owner's Mac covers what needs
+  `hevc_videotoolbox` and the real `steady` binary included. Only the owner's Mac covers what needs
   Gyroflow or real clips: stabilization (levels, sound, cut, level horizon), a real Pocket 3 clip, and the
   already-compressed clip. The size and speed numbers in ADR 0001 are measured by hand, by no test.
+- The app is `App/`, an Xcode target made by `xcodegen generate` from `project.yml` (the project file is not
+  committed). `verify.sh` builds it and checks that every text has its Portuguese in `App/Localizable.xcstrings`.
+- **UI check: `scripts/ui-check.sh <build folder>`**, part of `verify.sh` in CI. It uses the app with the real pointer
+  and keyboard on a generated card that is plugged in while the app waits for it, then compares the files and the card.
+  On the owner's Mac it is skipped, since it would take over his desktop and needs macOS's permission for UI automation.
+- To see the app with made-up content: `scripts/sample-cards.sh <folder>`, then start a Debug build with the launch
+  variables listed in `App/Launch.swift` (cameras, store, appearance, missing tools). **Always set `STEADY_STORE`**, or it
+  uses the owner's own edits. Open it with `open -g`, so that it does not take his keyboard.
+- Colours and icons are generated: `scripts/theme/convert_theme.py --palette graphite --out App/Theme/HfpsTokens.swift`
+  and `scripts/icons/generate_icons.py --names scripts/icons/icons.txt --out App/Theme/PhosphorIcons.swift`.
 - `scripts/levels-check.sh [path to gyroflow]`: passes grey bars with known levels through Gyroflow's
   exports and prints the levels before and after. Run it before accepting a new Gyroflow version.
 - Real clips for tests are private and live outside the repository, in the folder named by
@@ -29,6 +39,8 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
 - **Never write to a camera or card**: no file, no rename, no delete, no project or cache next to a clip.
   Every tool's output and every saved edit goes to the Mac. Tools run through `Tools.run`, where the system lets
   them write only in the work folder. A test checks that a card's file system is the same after every kind of export.
+  **The app never gives AVKit or AVFoundation the address of a clip**: AVKit writes its own tags on the file. It plays
+  through `ClipReader`, and the UI check compares the card after a clip was opened.
 - **Never change or delete an original.** An export is a new file in another folder; a failed or
   cancelled export leaves no half-written file with the final name.
 - **Never commit a real clip, a frame of one, or anything read from the owner's cards** (names of places,
@@ -44,7 +56,7 @@ of code) and `docs/design/` (the approved sketch of the screens) before anything
   dark) and its "Show before you write": a screen shows state and choices, with very little text. Native
   controls stay native.
 - **No hard-coded UI strings**: English and Brazilian Portuguese from the start.
-- **One heavy job at a time** on the owner's Mac (an encode, a VMAF measure, a build): it is his daily
+- **One heavy job at a time** on the owner's Mac (an encode, a build): it is his daily
   desktop.
 - Releases, installs outside the build folder and anything signed with the owner's Apple account need
   his OK each time. Signing with his account runs in the Mac's own Terminal, by him.
