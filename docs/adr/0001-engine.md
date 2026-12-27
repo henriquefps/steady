@@ -96,7 +96,6 @@ Whole exports by Steady, on the test machine (M4 Pro):
 | 4K, 12 s | stabilize, compress | 151 MB, 97 Mb/s | 70.9 MB | 47.0 Mb/s, ceiling | 21.3 s |
 | Pocket 3 2.7K, 9.2 s | compress | 54.7 MB, 44 Mb/s | 24.8 MB | 21.3 Mb/s, ceiling | 5.7 s |
 
-
 ### Vertical and turned clips
 
 A Pocket 3 held upright stores some clips vertical (1512 × 2688) and some horizontal with a mark that tells players to
