@@ -30,6 +30,13 @@ private final class Here {}
         #expect(try names(in: out) == ["a.json", "a.mp4"])
     }
 
+    @Test func saysWhyAClipWasCopied() throws {
+        let clip = scratch.url.appending(path: "a.mp4"), out = try scratch.folder("out")
+        try makeClip(clip, seconds: 1, marked: true)
+        #expect(try run(steady, ["export", clip.path, "--to", out.path]).contains("copied  already compressed"))
+        #expect(try names(in: out) == ["a.json", "a.mp4"])
+    }
+
     @Test(.needsEncoder) func controlCLeavesNothing() async throws {
         let clip = scratch.url.appending(path: "a.mp4"), out = try scratch.folder("out")
         try makeClip(clip, seconds: 90)

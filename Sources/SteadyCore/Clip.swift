@@ -93,10 +93,7 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
 
     mutating func add(_ probe: Probe, _ tools: Tools) async {
         duration = probe.duration
-        if let video = probe.video, let w = video.width, let h = video.height {
-            let turned = Int(video.side_data_list?.compactMap(\.rotation).first ?? 0) % 180 != 0
-            (width, height) = turned ? (h, w) : (w, h)
-        }
+        if let shown = probe.video?.shownSize { (width, height) = (shown[0], shown[1]) }
         let tags = probe.tags
         if let stamp = tags["creation_time"], let recorded = try? Date(stamp, strategy: .iso8601.time(includingFractionalSeconds: true)) {
             date = recorded

@@ -13,13 +13,15 @@ let usage = """
       --stabilize                                  clips with motion data (Sony ZV-E10)
       --level-horizon                              with --stabilize
       --microphone <0 to 1>, --camera <0 to 1>     volumes, for clips with both recordings
+      --add-camera-sound                           the same as --camera \(Edits.addedCameraVolume)
       --no-compress                                a high-quality file, for further editing
       --edits <folder>                             use the edits saved there, and record the exports in it
 
     Every command: --ffmpeg, --ffprobe, --gyroflow <path> use that program instead of looking for one.
 
+    A clip that compressing would not make smaller is copied as it is ("copied", with the reason).
     An export never replaces a file and never writes to a camera, a card or the clip's own folder.
-    Exit code: 0 done (skipped clips included), 1 something failed, 2 wrong usage, 130 cancelled.
+    Exit code: 0 done (copied clips included), 1 something failed, 2 wrong usage, 130 cancelled.
     """
 
 func fail(_ message: String, code: Int32 = 2) -> Never {
@@ -38,14 +40,15 @@ struct Row: Encodable {
     init(_ clip: Clip, _ state: ExportState) {
         self.clip = clip.url.path
         switch state {
-        case .exported(let url, let description): (result, file, self.description) = ("exported", url.path, description)
-        case .skipped(let why): (result, reason) = ("skipped", Row.words(why))
+        case .exported(let url, let description):
+            (result, file, self.description) = (description.copied == nil ? "exported" : "copied", url.path, description)
+            reason = description.copied.map(Row.words)
         case .failed(let error): (result, reason) = ("failed", error.description)
         case .cancelled, .waiting, .running: result = "cancelled"
         }
     }
 
-    static func words(_ reason: SkipReason) -> String {
+    static func words(_ reason: CopyReason) -> String {
         switch reason {
         case .alreadyCompressed: "already compressed"
         case .efficientAlready(let bits): "already below the recipe (\(String(format: "%.3f", bits)) bits per pixel)"
@@ -78,7 +81,7 @@ func printJSON(_ value: some Encodable) throws {
 
 var words: [String] = [], values: [String: String] = [:], flags: Set<String> = []
 let valued: Set = ["--to", "--start", "--end", "--microphone", "--camera", "--edits", "--ffmpeg", "--ffprobe", "--gyroflow"]
-let plain: Set = ["--json", "--stabilize", "--level-horizon", "--no-compress"]
+let plain: Set = ["--json", "--stabilize", "--level-horizon", "--add-camera-sound", "--no-compress"]
 var rest = CommandLine.arguments.dropFirst()
 while let word = rest.popFirst() {
     if ["--help", "-h", "help"].contains(word) { print(usage); exit(0) }
@@ -159,7 +162,7 @@ do {
         let edits = Edits(
             start: number("--start"), end: number("--end"), stabilize: flags.contains("--stabilize"),
             levelHorizon: flags.contains("--level-horizon"), microphoneVolume: number("--microphone") ?? 1,
-            cameraVolume: number("--camera") ?? 0, compress: !flags.contains("--no-compress"))
+            cameraVolume: number("--camera") ?? (flags.contains("--add-camera-sound") ? Edits.addedCameraVolume : 0), compress: !flags.contains("--no-compress"))
         let needed: [Tool] = [.ffmpeg, .ffprobe] + (edits.stabilize ? [.gyroflow] : [])
         if let tool = needed.first(where: { tools.paths[$0] == nil }) { throw SteadyError.missingTool(tool) }
         var chosen: [Clip] = []
