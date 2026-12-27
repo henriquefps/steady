@@ -118,9 +118,10 @@ import SteadyCore
     private func addCameraSound() {
         guard let clip, clip.cameraSound != nil, let tools, media?.hasCameraSound != true, adding == nil else { return }
         adding = Task {
-            guard let offset = try? await edits.audioOffset(for: clip, tools: tools), let media = try? await ClipMedia(of: clip, offset: offset) else { return }
+            // It may be opening with it already.
             await loading?.value
-            if Task.isCancelled { return }
+            guard !Task.isCancelled, media?.hasCameraSound != true else { return }
+            guard let offset = try? await edits.audioOffset(for: clip, tools: tools), let media = try? await ClipMedia(of: clip, offset: offset), !Task.isCancelled else { return }
             use(media)
             if isPlaying { play() }
         }
@@ -147,6 +148,8 @@ import SteadyCore
                 if let place = times.firstIndex(of: result.requestedTime), let image = try? result.image { frames[place] = image }
             }
             generator.cancelAllCGImageGeneration()
+            // Its reader is what the frames come through.
+            withExtendedLifetime(media) {}
         }
     }
 
