@@ -182,7 +182,7 @@ private struct ExactBar: ProgressViewStyle {
         Capsule().fill(Theme.muted)
             .overlay(alignment: .leading) {
                 GeometryReader { bar in
-                    Capsule().fill(Theme.accentFill).frame(width: bar.size.width * (configuration.fractionCompleted ?? 0))
+                    Capsule().fill(Theme.primary).frame(width: bar.size.width * (configuration.fractionCompleted ?? 0))
                 }
             }
             .clipShape(.capsule)
