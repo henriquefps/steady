@@ -39,7 +39,9 @@ import UniformTypeIdentifiers
             return new
         }
         _ = try await add(.video, of: reader.asset)
-        microphone = try await add(.audio, of: reader.asset)
+        // An export mixes what FFmpeg reads, with the delay the system's player guessed and left out.
+        let guessed = clip.hidesSoundDelay == true ? try await reader.asset.loadTracks(withMediaType: .audio).first?.load(.segments).first?.timeMapping.source.start.seconds : nil
+        microphone = try await add(.audio, of: reader.asset, late: guessed ?? 0)
         // The same move as `AudioMix.filter`.
         camera = try await add(.audio, of: other.asset, late: offset.start, stretch: 1 / (1 - offset.drift))
     }

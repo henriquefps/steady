@@ -13,6 +13,8 @@ struct Probe: Decodable {
         var bit_rate: String?
         var duration: String?
         var channels: Int?
+        var nb_frames: String?
+        var duration_ts: Int?
         var color_range: String?
         var color_space: String?
         var color_transfer: String?
@@ -25,6 +27,9 @@ struct Probe: Decodable {
             let parts = (avg_frame_rate ?? "").split(separator: "/").compactMap { Double($0) }
             return parts.count == 2 && parts[1] > 0 ? parts[0] / parts[1] : 0
         }
+        /// AAC starts with a delay that the file should declare. Without a word about it all of its frames count as sound: FFmpeg
+        /// then plays the delay, and the system's player guesses one and leaves it out.
+        var hidesItsDelay: Bool { codec_name == "aac" && duration_ts != nil && duration_ts == nb_frames.flatMap(Int.init).map { $0 * 1024 } }
         /// As shown, after the rotation the file asks for.
         var shownSize: [Int] {
             let turned = Int(side_data_list?.compactMap(\.rotation).first ?? 0) % 180 != 0

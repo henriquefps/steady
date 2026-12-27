@@ -35,6 +35,7 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
     /// The most a compressed file of it takes, in bits per second of what is kept, sound included.
     var largestBitRate: Double?
     var isEfficient: Bool?
+    var hidesSoundDelay: Bool?
 
     public var id: URL { url }
     public var name: String { url.deletingPathExtension().lastPathComponent }
@@ -128,6 +129,7 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         duration = probe.duration
         frameRate = probe.video.flatMap { $0.fps > 0 ? $0.fps : nil }
         copyReason = Compression.copyReason(probe)
+        hidesSoundDelay = probe.audio.first?.hidesItsDelay
         isEfficient = Compression.isEfficient(probe)
         largestBitRate = Compression.ceiling(probe).map { $0 + probe.resultSoundBitRate }
         if let shown = probe.video?.shownSize { (width, height) = (shown[0], shown[1]) }

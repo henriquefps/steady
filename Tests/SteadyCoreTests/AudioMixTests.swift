@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Foundation
 import Testing
@@ -150,6 +151,36 @@ import Testing
         #expect(try store.record(for: clip).audioOffset == known)
     }
 
+    /// What the window plays and what the export writes are the same sound: no delay, and no louder or quieter.
+    @MainActor @Test(.needsClips) func theWindowPlaysTheRealClipAsItsExport() async throws {
+        for await clip in Source.details(of: try await Source(at: realClips("pocket3")).clips(), tools: Machine.tools) { try await expectSameSound(clip) }
+    }
+
+    /// The camera does not declare its AAC's start delay, which each program then takes its own way.
+    @MainActor @Test(arguments: [true, false]) func theWindowPlaysAClipAsItsExport(declaresDelay: Bool) async throws {
+        let pair = Sounds.pair(seconds: 8, offset: 0.064, signalToNoise: 20, seed: 7)
+        try await expectSameSound(try await scratch.pocket3(pair.microphone, pair.camera, rate: Sounds.rate, declaresDelay: declaresDelay))
+    }
+
+    @MainActor private func expectSameSound(_ clip: Clip) async throws {
+        let store = EditStore(folder: scratch.file("edits"))
+        let offset = try #require(try await store.audioOffset(for: clip, tools: Machine.tools)), media = try await ClipMedia(of: clip, offset: offset)
+        for (microphone, camera) in [(1.0, 0.35), (0, 1)] {
+            let edits = Edits(microphoneVolume: microphone, cameraVolume: camera, compress: false)
+            let state = await Exporter(tools: Machine.tools).export([clip], defaults: edits, saved: store, to: out)[0]
+            guard case .exported(let url, _) = state else { Issue.record("\(state)"); return }
+            let live = try await media.sound(edits), file = try scratch.samples(of: url), first = 96_000, count = 96_000
+            func difference(late: Int) -> Float {
+                vDSP.rootMeanSquare(vDSP.subtract(live[first + late..<first + late + count], file[first..<first + count]))
+            }
+            let best = (-240...240).min { difference(late: $0) < difference(late: $1) }!
+            let level = vDSP.rootMeanSquare(live[first..<first + count]) / vDSP.rootMeanSquare(file[first..<first + count])
+            print("live against export, microphone \(microphone), camera \(camera): \(best) samples late, level \(level), what is left \(difference(late: best) / vDSP.rootMeanSquare(file[first..<first + count]))")
+            #expect(abs(best) <= 2)
+            #expect(abs(level - 1) < 0.02)
+        }
+    }
+
     @Test func anOffsetThatCannotBeMeasuredIsSaidInTheDescription() async throws {
         let clip = try await scratch.pocket3(Sounds.speech(seconds: 6, seed: 1), Sounds.speech(seconds: 6, seed: 2), rate: Sounds.rate)
         let result = try await export(clip, Edits(cameraVolume: 0.35, compress: false), to: out)
@@ -220,13 +251,13 @@ private extension Scratch {
     }
 
     /// A clip as the Pocket 3 leaves it with an external microphone: mono sound inside, the camera's in a stereo WAV.
-    func pocket3(_ microphone: [Float], _ camera: [Float], rate: Int) async throws -> Clip {
+    func pocket3(_ microphone: [Float], _ camera: [Float], rate: Int, declaresDelay: Bool = true) async throws -> Clip {
         let name = "DJI_20260504100000_0001_D", card = try folder("card/DCIM/DJI_001")
         try write(microphone, to: "microphone.wav", rate: rate)
         try write(camera, to: "camera.wav", rate: rate)
         try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30", "-i", file("microphone.wav").path, "-shortest",
                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
-                   "-ar", "48000", card.appending(path: name + ".MP4").path)
+                   "-ar", "48000", "-use_editlist", declaresDelay ? "1" : "0", card.appending(path: name + ".MP4").path)
         try ffmpeg("-i", file("camera.wav").path, "-af", "pan=stereo|c0=c0|c1=c0", "-ar", "48000", "-c:a", "pcm_s16le",
                    card.appending(path: name + ".WAV").path)
         let clips = try await Source(at: url.appending(path: "card")).clips()
