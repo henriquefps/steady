@@ -28,6 +28,13 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
     /// The camera's own picture of the clip.
     public var thumbnail: URL?
     public var isReadable = true
+    /// The picture's frames in a second. Known once the clip was read whole, with everything below.
+    public var frameRate: Double?
+    /// Why compressing has nothing to gain; the clip is then copied, unless something else is asked of it.
+    public var copyReason: CopyReason?
+    /// The most a compressed file of it takes, in bits per second of what is kept, sound included.
+    var largestBitRate: Double?
+    var isEfficient: Bool?
 
     public var id: URL { url }
     public var name: String { url.deletingPathExtension().lastPathComponent }
@@ -72,6 +79,19 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         ].first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    /// The most bytes a compressed export with these edits takes, or nil when that cannot be told. How much less it will be only
+    /// the encoder can say.
+    public func largestSize(_ edits: Edits) -> Int64? {
+        guard let duration, let frameRate, let frames = try? edits.kept(duration: duration, fps: frameRate) ?? 0..<Int((duration * frameRate).rounded(.up)) else { return nil }
+        let asked = edits.applied(to: self)
+        let isWhole = asked.start == nil && asked.end == nil && !asked.stabilize && !asked.mixesAudio
+        // Then the original is copied when that is the smaller one, and an efficient one has no ceiling to stay under.
+        if isWhole, isEfficient == true || largestBitRate == nil { return size }
+        // The 1 % and the 50 kB are for what a file holds besides picture and sound.
+        let most = largestBitRate.map { Int64($0 * Double(frames.count) / frameRate / 8 * 1.01) + 50_000 }
+        return isWhole ? most.map { min($0, size) } : most
+    }
+
     /// Writes a small JPEG of one of the clip's frames, for clips whose camera left no picture of them. The only place
     /// FFmpeg can write in is `folder`.
     public func writeFrame(in folder: URL, tools: Tools) async throws -> URL {
@@ -106,6 +126,10 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
 
     mutating func add(_ probe: Probe, _ tools: Tools) async {
         duration = probe.duration
+        frameRate = probe.video.flatMap { $0.fps > 0 ? $0.fps : nil }
+        copyReason = Compression.copyReason(probe)
+        isEfficient = Compression.isEfficient(probe)
+        largestBitRate = Compression.ceiling(probe).map { $0 + probe.resultSoundBitRate }
         if let shown = probe.video?.shownSize { (width, height) = (shown[0], shown[1]) }
         let tags = probe.tags
         if let stamp = tags["creation_time"], let recorded = try? Date(stamp, strategy: .iso8601.time(includingFractionalSeconds: true)) {

@@ -23,6 +23,24 @@ public struct Edits: Codable, Hashable, Sendable {
     }
 
     var mixesAudio: Bool { microphoneVolume != 1 || cameraVolume != 0 }
+
+    /// Without what does nothing to this clip.
+    public func applied(to clip: Clip) -> Edits {
+        var edits = self
+        if !clip.hasMotionData { edits.stabilize = false }
+        if !edits.stabilize { edits.levelHorizon = false }
+        if clip.cameraSound == nil { (edits.microphoneVolume, edits.cameraVolume) = (1, 0) }
+        return edits
+    }
+
+    /// The part to keep, as whole frames: the first one kept and the one after the last. Nil for all of the clip.
+    func kept(duration: Double, fps: Double) throws -> Range<Int>? {
+        let start = start ?? 0, end = min(end ?? duration, duration)
+        guard start.isFinite, end.isFinite, start >= 0, start < end else { throw SteadyError.invalidCut }
+        let first = Int((start * fps - 0.01).rounded(.up)), last = Int((end * fps - 0.01).rounded(.up))
+        guard last > first else { throw SteadyError.invalidCut }
+        return first == 0 && last >= Int((duration * fps).rounded()) ? nil : first..<last
+    }
 }
 
 /// The edits saved for each clip and when it was exported: one small file per clip, on the Mac.

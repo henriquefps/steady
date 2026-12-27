@@ -52,6 +52,9 @@ struct Probe: Decodable {
     var duration: Double { Double(video?.duration ?? format.duration ?? "") ?? Double(format.duration ?? "") ?? 0 }
     var videoBitRate: Double { Double(video?.bit_rate ?? format.bit_rate ?? "") ?? 0 }
 
+    /// The most the sound of a compressed file takes: AAC is copied and the rest becomes AAC at 256 kb/s, which it can go a little over.
+    var resultSoundBitRate: Double { audio.map { $0.codec_name?.hasPrefix("pcm_") == true ? 300_000 : max(300_000, Double($0.bit_rate ?? "") ?? 0) }.reduce(0, +) }
+
     static func read(_ url: URL, _ tools: Tools) async throws -> Probe {
         do {
             let lines = try await tools.run(

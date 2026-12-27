@@ -24,10 +24,20 @@ enum Compression {
         }
     }
 
-    static func isEfficient(_ probe: Probe) -> Bool { ["hevc", "av1", "vp9", "vvc"].contains(probe.video?.codec_name) }
+    /// The picture's bits per pixel of each frame; nil when the source does not say.
+    private static func bitsPerPixel(_ probe: Probe) -> Double? {
+        guard let video = probe.video, let width = video.width, let height = video.height, width * height > 0,
+              video.fps > 0, probe.videoBitRate > 0 else { return nil }
+        return probe.videoBitRate / (Double(width * height) * video.fps)
+    }
 
-    /// The most the result's picture may take, in bits per second: half of the source's, or all of it when the source's codec
-    /// is as efficient as the result's. Nil when the source does not say.
+    /// Half of its bitrate would show: its codec is as efficient as the result's, or it is already small, as what a messaging app sends.
+    static func isEfficient(_ probe: Probe) -> Bool {
+        ["hevc", "av1", "vp9", "vvc"].contains(probe.video?.codec_name) || bitsPerPixel(probe).map { $0 < efficientBitsPerPixel } ?? false
+    }
+
+    /// The most the result's picture may take, in bits per second: half of the source's, or all of it when the source is
+    /// efficient. Nil when the source does not say.
     static func ceiling(_ probe: Probe) -> Double? {
         probe.videoBitRate > 0 ? probe.videoBitRate * (isEfficient(probe) ? 1 : 0.5) : nil
     }
@@ -46,18 +56,15 @@ enum Compression {
         if probe.tags.keys.contains(where: { [markerKey, "com.apple.quicktime." + markerKey].contains($0.lowercased()) }) {
             return .alreadyCompressed
         }
-        guard let video = probe.video, ["hevc", "av1"].contains(video.codec_name), let width = video.width, let height = video.height,
-              video.fps > 0, probe.videoBitRate > 0 else { return nil }
-        let bits = probe.videoBitRate / (Double(width * height) * video.fps)
-        return bits < efficientBitsPerPixel ? .efficientAlready(bitsPerPixel: bits) : nil
+        return bitsPerPixel(probe).flatMap { $0 < efficientBitsPerPixel ? .efficientAlready(bitsPerPixel: $0) : nil }
     }
 }
 
 /// Why an export is the original itself, copied byte for byte, and not a compressed file.
-public enum CopyReason: Codable, Equatable, Sendable {
+public enum CopyReason: Codable, Hashable, Sendable {
     /// It carries the marker of an earlier compression, by Steady or by hoard-server.
     case alreadyCompressed
-    /// HEVC or AV1 under 0.15 bits per pixel.
+    /// Under 0.15 bits per pixel, in any codec.
     case efficientAlready(bitsPerPixel: Double)
     /// The recipe's result, `ratio` of the original's size, saves less than 20 %.
     case notSmaller(ratio: Double)

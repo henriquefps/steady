@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Synchronization
 import Testing
@@ -95,9 +96,9 @@ import Testing
         try await expectCopy(of: source) { $0 == .alreadyCompressed }
     }
 
-    @Test func efficientVideoIsCopied() async throws {
+    @Test(arguments: [("libx265", "35"), ("libx264", "40")]) func efficientVideoIsCopied(codec: String, crf: String) async throws {
         let source = try scratch.folder("source").appending(path: "small.mkv")
-        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=2", "-c:v", "libx265", "-x265-params", "log-level=error", "-crf", "35", source.path)
+        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=2", "-c:v", codec, "-crf", crf, source.path)
         try await expectCopy(of: source) { if case .efficientAlready(let bits) = $0 { bits < 0.15 } else { false } }
     }
 
@@ -107,13 +108,13 @@ import Testing
         try await expectCopy(of: source) { if case .notSmaller(let ratio) = $0 { ratio > 0.8 } else { false } }
     }
 
-    static let plain = "testsrc2=s=1280x720:r=30:d=3", detailed = plain + ",noise=alls=30:allf=t"
+    static let plain = "testsrc2=s=1280x720:r=30:d=3", detailed = plain + ",noise=alls=30:allf=t", grainy = plain + ",noise=alls=8:allf=t"
 
-    /// Quality 80, unless its picture would take more than half of an H.264 source's bitrate, or all of an HEVC source's:
+    /// Quality 80, unless its picture would take more than half of an H.264 source's bitrate, or all of an HEVC or small one's:
     /// then the file stays under that, cut or not.
     @Test(.needsEncoder, arguments: [
         (plain, "libx264", "1", nil, 0.5), (detailed, "libx264", "25", nil, 0.5), (detailed, "libx264", "25", 1, 0.5),
-        (plain, "libx265", "1", 1, 1), (detailed, "libx265", "30", 1, 1),
+        (plain, "libx265", "1", 1, 1), (detailed, "libx265", "30", 1, 1), (grainy, "libx264", "30", 1, 1),
     ] as [(String, String, String, Double?, Double)])
     func qualityYieldsToTheSourcesBitRate(picture: String, codec: String, crf: String, start: Double?, share: Double) async throws {
         let source = scratch.url.appending(path: "a.mp4"), fits = picture == Self.plain
@@ -122,6 +123,10 @@ import Testing
         let made = try await probe(result.url), before = try await probe(source).videoBitRate
         print("\(codec) \(Int(before / 1000)) kb/s to \(Int(made.videoBitRate / 1000))")
         #expect(made.videoBitRate <= before * share)
+        // What the window promises.
+        for await clip in Source.details(of: [try Clip(at: source)], tools: Machine.tools) {
+            #expect(result.description.size <= (try #require(clip.largestSize(Edits(start: start)))))
+        }
         #expect(result.description.quality == (fits ? 80 : nil))
         let marker = try #require(made.tags["dev.hfps.hoard.compressed"])
         #expect(marker.hasPrefix(fits ? "v1, hevc-vt80, " : "v1, hevc-vt-"))
@@ -205,6 +210,31 @@ import Testing
         let result = try await export(Clip(at: clip), Edits(compress: false), to: out)
         #expect(result.url.lastPathComponent == "a 2.mov")
         #expect(try Data(contentsOf: mine) == Data("mine".utf8))
+    }
+
+    /// The window shows the start handle's frame through the player's reader: the exported file has to begin with that one.
+    @MainActor @Test(.needsEncoder, arguments: ["30", "30000/1001"]) func exportStartsAtTheFrameTheWindowShows(rate: String) async throws {
+        let source = scratch.url.appending(path: "a.mp4")
+        try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=\(rate):d=4", "-c:v", "libx264", "-crf", "10", "-pix_fmt", "yuv420p", source.path)
+        for await clip in Source.details(of: [try Clip(at: source)], tools: Machine.tools) {
+            let fps = try #require(clip.frameRate), media = try await ClipMedia(of: clip)
+            let frames = AVAssetImageGenerator(asset: media.clip)
+            (frames.requestedTimeToleranceBefore, frames.requestedTimeToleranceAfter) = (.zero, .zero)
+            for first in [1, 37, 100] {
+                let result = try await export(clip, Edits(start: Double(first) / fps, end: Double(first + 5) / fps), to: out).url
+                #expect(try await probe(result).video?.duration.flatMap(Double.init).map { Int(($0 * fps).rounded()) } == 5)
+                let shown = scratch.url.appending(path: "shown.png")
+                let image = try await frames.image(at: CMTime(seconds: (Double(first) + 0.5) / fps, preferredTimescale: 480_000)).image
+                let file = try #require(CGImageDestinationCreateWithURL(shown as CFURL, "public.png" as CFString, 1, nil))
+                CGImageDestinationAddImage(file, image, nil)
+                #expect(CGImageDestinationFinalize(file))
+                // Of the result's frames, its first is the one most like it.
+                let text = try ffmpeg("-i", result.path, "-loop", "1", "-i", shown.path, "-lavfi",
+                                      "[0:v]format=gray[a];[1:v]format=gray[b];[a][b]psnr=f=-:shortest=1", "-f", "null", "-")
+                let likeness = text.matches(of: /psnr_avg:([\d.]+)/).map { Double($0.1)! }
+                #expect(likeness.count == 5 && likeness.max() == likeness[0], "\(likeness)")
+            }
+        }
     }
 
     @Test(.needsEncoder) func cancelledExportLeavesNothing() async throws {
@@ -295,6 +325,28 @@ import Testing
         #expect(try await probe(compressed.url).videoBitRate <= probe(clip.url).videoBitRate / 2)
         #expect(abs(cut.description.duration - 3) < 0.04)
         #expect(cut.description.stabilized && cut.description.horizonLevelled)
+    }
+
+    /// What the window shows before exporting: the same movement and crop, for the whole clip and for a cut one, which moves differently.
+    @Test(.needsEncoder, .needsGyroflow, .needsClips) func stabilizedPreviewIsTheExportsPicture() async throws {
+        let folder = try realClips("sony"), before = try snapshot(folder)
+        let previews = Previews(folder: scratch.url.appending(path: "previews"), limit: 30_000_000)
+        for clip in try await Source(at: folder).clips() {
+            for await clip in Source.details(of: [clip], tools: Machine.tools) {
+                for edits in [Edits(stabilize: true, compress: false), Edits(start: 2, end: 5, stabilize: true, levelHorizon: true, compress: false)] {
+                    let preview = try await previews.file(of: clip, edits, tools: Machine.tools)
+                    let result = try await export(clip, edits, to: out).url
+                    let text = try ffmpeg("-i", preview.path, "-i", result.path, "-lavfi", "[0:v]scale=960:540[a];[1:v]scale=960:540[b];[a][b]psnr", "-frames:v", "90", "-f", "null", "-")
+                    let match = try #require(text.firstMatch(of: /average:([\d.]+) min:([\d.]+)/))
+                    print("preview against export: \(clip.height ?? 0)p, \(match.0)")
+                    #expect(Double(match.2)! > 35)
+                    #expect(try await probe(preview).duration == probe(result).duration)
+                    let kept = scratch.url.appending(path: "previews")
+                    #expect(try names(in: kept).map { try kept.appending(path: $0).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }.reduce(0, +) <= 30_000_000)
+                }
+            }
+        }
+        #expect(try snapshot(folder) == before)
     }
 
     @Test(.needsClips) func pocket3ClipHasACameraSoundAndKeepsItsCamera() async throws {
