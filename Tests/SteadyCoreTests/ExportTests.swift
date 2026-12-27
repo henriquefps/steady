@@ -229,8 +229,8 @@ import Testing
                 CGImageDestinationAddImage(file, image, nil)
                 #expect(CGImageDestinationFinalize(file))
                 // Of the result's frames, its first is the one most like it.
-                let text = try ffmpeg("-i", result.path, "-loop", "1", "-i", shown.path, "-lavfi",
-                                      "[0:v]format=gray[a];[1:v]format=gray[b];[a][b]psnr=f=-:shortest=1", "-f", "null", "-")
+                let text = try ffmpeg("-i", result.path, "-loop", "1", "-t", "1", "-i", shown.path, "-lavfi",
+                                      "[0:v]format=gray[a];[1:v]format=gray[b];[a][b]psnr=f=-:shortest=1", "-frames:v", "5", "-f", "null", "-")
                 let likeness = text.matches(of: /psnr_avg:([\d.]+)/).map { Double($0.1)! }
                 #expect(likeness.count == 5 && likeness.max() == likeness[0], "\(likeness)")
             }
