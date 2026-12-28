@@ -6,13 +6,14 @@ import Vision
 
 /// What this machine can run. A test that needs what is missing is skipped, and says which.
 enum Machine {
-    static let tools: Tools = {
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var found = Tools(paths: [:])
-        Task.detached { found = await Tools.find(); done.signal() }
-        done.wait()
-        return found
-    }()
+    /// What `Tools.find` finds, without waiting for a task: every test asks for this at once, and on a machine with few cores they
+    /// would hold all the threads that task could run on.
+    static let tools = Tools(paths: Dictionary(uniqueKeysWithValues: Tool.allCases.compactMap { tool in
+        tool.usualPlaces.first { url in
+            FileManager.default.isExecutableFile(atPath: url.path)
+                && (tool != .ffmpeg || (try? run(url, ["-hide_banner", "-encoders"]))?.contains(" hevc_videotoolbox ") == true)
+        }.map { (tool, $0) }
+    }))
     static let encodes = (try? ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.2", "-c:v", "hevc_videotoolbox", "-q:v", "60", "-f", "null", "-")) != nil
     static let hasGyroflow = tools.paths[.gyroflow] != nil
     static let clips = ProcessInfo.processInfo.environment["STEADY_CLIPS_DIR"].map { URL(filePath: $0) }

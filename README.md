@@ -20,8 +20,7 @@ Steady only reads from a camera or card, and never changes or deletes an origina
 
 ## Status
 
-In development. There is no app to install yet; the app, the engine and the `steady` command can be built. The app
-lists cameras, exports a selection and shows the queue; trimming and the preview are in the engine and the command only.
+The app and the `steady` command do everything in the table above. There is no download yet: both are built from source.
 The product is defined in [`docs/product.md`](docs/product.md), the engine in
 [`docs/adr/0001-engine.md`](docs/adr/0001-engine.md), and the first screens are sketched in [`docs/design/`](docs/design/).
 
