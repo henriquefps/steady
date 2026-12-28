@@ -195,13 +195,10 @@ private struct ClipExport {
 
     /// The part to keep, on frame boundaries, or nil for the whole clip.
     private func cut(_ source: Probe) throws -> Media? {
-        let start = edits.start ?? 0, end = min(edits.end ?? source.duration, source.duration)
-        guard start.isFinite, end.isFinite, start >= 0, start < end else { throw SteadyError.invalidCut }
         guard let fps = source.video?.fps, fps > 0 else { throw SteadyError.unreadableClip(clip.url.lastPathComponent) }
-        let first = (start * fps - 0.01).rounded(.up), last = (end * fps - 0.01).rounded(.up)
-        guard last > first else { throw SteadyError.invalidCut }
-        if first == 0, last >= (source.duration * fps).rounded() { return nil }
-        return Media(url: clip.url, start: first / fps, duration: (last - first) / fps)
+        return try edits.kept(duration: source.duration, fps: fps).map { frames in
+            Media(url: clip.url, start: Double(frames.lowerBound) / fps, duration: Double(frames.count) / fps)
+        }
     }
 
     // MARK: Steps
@@ -269,36 +266,11 @@ private struct ClipExport {
     }
 
     private func stabilized(_ kept: Media, isCut: Bool, _ source: Probe, in work: URL) async throws -> Media {
-        // Without motion data Gyroflow still renders, and still says it succeeded.
-        let motion = work.appending(path: "motion.json")
-        try await tools.run(.gyroflow, [clip.url.path, "--export-metadata", "2:" + motion.path])
-        let start = try FileHandle(forReadingFrom: motion).read(upToCount: 2000).map { String(decoding: $0, as: UTF8.self) } ?? ""
-        guard start.contains("\"raw_imu\""), !(start.contains("\"raw_imu\": []") && start.contains("\"quaternions\": {}")) else {
-            throw SteadyError.noMotionData
-        }
-        try FileManager.default.removeItem(at: motion)
-
-        let url = work.appending(path: "stabilized.mp4")
-        var output: [String: Any] = ["codec": "H.265/HEVC", "bitrate": 150, "use_gpu": true, "audio": false, "output_path": url.path]
-        // Gyroflow leaves this one label out.
-        if let transfer = source.video?.colour[2] { output["encoder_options"] = "-color_trc \(transfer)" }
-        if source.video?.is10Bit == true { output["pixel_format"] = "P010LE" }
-        var preset: [String: Any] = ["version": 2]
-        if edits.levelHorizon { preset["stabilization"] = ["horizon_lock_amount": 100.0, "horizon_lock_roll": 0.0] }
-        if isCut, let fps = source.video?.fps {
-            // Its end is the last frame included; both ends half a frame early, away from rounding.
-            preset["trim_ranges_ms"] = [[max(0, kept.start - 0.5 / fps) * 1000, (kept.start + kept.duration - 1.5 / fps) * 1000]]
-        }
         progress(.stabilize, 0)
-        try await tools.run(.gyroflow, [clip.url.path, "-f", "--stdout-progress", "--preset", json(preset), "-p", json(output)]) { [progress] line in
-            if let match = line.firstMatch(of: /Rendering progress: .*\(([\d.]+)%\)/), let percent = Double(match.1) {
-                progress(.stabilize, min(1, percent / 100))
-            }
-        }
-        let made = try await Probe.read(url, tools)
-        guard abs(made.duration - kept.duration) < 0.1 else {
-            throw SteadyError.badResult("stabilized \(made.duration) s of \(kept.duration) s")
-        }
+        let url = work.appending(path: "stabilized.mp4")
+        // Without compression this picture is the result, and takes what the original's does.
+        let bitRate = edits.compress || source.videoBitRate <= 0 ? 150_000_000 : source.videoBitRate
+        try await tools.stabilize(kept, isCut: isCut, source, levelHorizon: edits.levelHorizon, bitRate: bitRate, to: url) { [progress] in progress(.stabilize, $0) }
         return Media(url: url, start: 0, duration: kept.duration)
     }
 
@@ -424,9 +396,5 @@ private struct ClipExport {
 
     private func size(of url: URL) throws -> Int64 {
         (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
-    }
-
-    private func json(_ object: [String: Any]) throws -> String {
-        String(decoding: try JSONSerialization.data(withJSONObject: object, options: .withoutEscapingSlashes), as: UTF8.self)
     }
 }

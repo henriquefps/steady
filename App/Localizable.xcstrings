@@ -291,6 +291,16 @@
         }
       }
     },
+    "2.7K": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,7K"
+          }
+        }
+      }
+    },
     "A camera or card only appears while it is unlocked": {
       "localizations": {
         "pt-BR": {
@@ -341,12 +351,32 @@
         }
       }
     },
+    "At most %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No máximo %@"
+          }
+        }
+      }
+    },
     "Back to the clips": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Voltar aos clipes"
+          }
+        }
+      }
+    },
+    "Camera": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Câmera"
           }
         }
       }
@@ -491,6 +521,16 @@
         }
       }
     },
+    "End of the cut": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fim do corte"
+          }
+        }
+      }
+    },
     "Every clip has been exported": {
       "localizations": {
         "pt-BR": {
@@ -631,6 +671,16 @@
         }
       }
     },
+    "Hold to see the original": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segure para ver o original"
+          }
+        }
+      }
+    },
     "Install FFmpeg to export": {
       "localizations": {
         "pt-BR": {
@@ -661,12 +711,32 @@
         }
       }
     },
+    "Level horizon": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivelar horizonte"
+          }
+        }
+      }
+    },
     "Mac": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Mac"
+          }
+        }
+      }
+    },
+    "Microphone": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microfone"
           }
         }
       }
@@ -687,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Novos"
+          }
+        }
+      }
+    },
+    "Next": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo"
           }
         }
       }
@@ -751,6 +831,16 @@
         }
       }
     },
+    "Original": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        }
+      }
+    },
     "Paste": {
       "localizations": {
         "pt-BR": {
@@ -767,6 +857,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausar"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduzir"
+          }
+        }
+      }
+    },
+    "Position": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posição"
+          }
+        }
+      }
+    },
+    "Previous": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anterior"
           }
         }
       }
@@ -911,6 +1031,16 @@
         }
       }
     },
+    "Show original": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver original"
+          }
+        }
+      }
+    },
     "Stabilize": {
       "localizations": {
         "pt-BR": {
@@ -921,12 +1051,32 @@
         }
       }
     },
+    "Stabilized": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estabilizado"
+          }
+        }
+      }
+    },
     "Stabilizing": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Estabilizando"
+          }
+        }
+      }
+    },
+    "Start of the cut": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início do corte"
           }
         }
       }
@@ -1011,6 +1161,16 @@
         }
       }
     },
+    "Trim": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corte"
+          }
+        }
+      }
+    },
     "Try again": {
       "localizations": {
         "pt-BR": {
@@ -1051,6 +1211,16 @@
         }
       }
     },
+    "Whole clip": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clipe inteiro"
+          }
+        }
+      }
+    },
     "Work": {
       "localizations": {
         "pt-BR": {
@@ -1081,12 +1251,48 @@
         }
       }
     },
+    "end %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fim %@"
+          }
+        }
+      }
+    },
+    "keeps %@ of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "keeps %1$@ of %2$@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fica %1$@ de %2$@"
+          }
+        }
+      }
+    },
     "less than 1 min left": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "falta menos de 1 min"
+          }
+        }
+      }
+    },
+    "macOS cannot play this kind of video": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O macOS não reproduz este tipo de vídeo"
           }
         }
       }
@@ -1107,6 +1313,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "em pausa"
+          }
+        }
+      }
+    },
+    "start %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "início %@"
           }
         }
       }

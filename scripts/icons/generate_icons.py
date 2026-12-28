@@ -259,7 +259,8 @@ def render(names, tar):
     lines += ["", "    var pathData: String {", "        switch self {"]
     for n in names:
         try:
-            svg = tar.extractfile(f"package/assets/regular/{n}.svg").read().decode()
+            weight = "fill" if n.endswith("-fill") else "regular"
+            svg = tar.extractfile(f"package/assets/{weight}/{n}.svg").read().decode()
         except KeyError:
             sys.exit(f"no Phosphor icon regular/{n}.svg (check the name on phosphoricons.com)")
         lines.append(f"        case .{camel(n)}:")

@@ -6,7 +6,9 @@ import SteadyCore
     enum Place: Hashable { case source(URL), queue }
 
     /// What the sidebar shows as chosen; nil while there is nothing to show.
-    var place: Place?
+    var place: Place? {
+        didSet { if place != oldValue { cameras.removeAll { !$0.isConnected && .source($0.id) != place } } }
+    }
     private(set) var cameras: [Library] = []
     private(set) var folders: [Library] = []
     /// nil until they have been looked for.
@@ -21,13 +23,19 @@ import SteadyCore
 
     let queue: ExportQueue
     let thumbnails: Thumbnails
+    let player: ClipPlayer
     let edits: EditStore
     private let destinationsFile: URL
+
+    /// Emptied when the app starts and when it quits.
+    static let previewsFolder = Launch.store?.appending(path: "Previews")
+        ?? .cachesDirectory.appending(path: (Bundle.main.bundleIdentifier ?? "Steady") + "/Previews")
 
     init() {
         let folder = Launch.store ?? EditStore.ownersFolder.deletingLastPathComponent()
         edits = EditStore(folder: Launch.store?.appending(path: "Edits") ?? EditStore.ownersFolder)
         thumbnails = Thumbnails(folder: folder.appending(path: "Thumbnails"))
+        player = ClipPlayer(edits: edits, previews: Previews(folder: Self.previewsFolder))
         destinationsFile = folder.appending(path: "destinations.json")
         queue = ExportQueue(edits: edits)
         queue.onExported = { [weak self] clip in
@@ -47,6 +55,11 @@ import SteadyCore
             disks.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { await self?.findCameras() }
             }
+        }
+        // An open clip would keep its disk from being ejected.
+        disks.addObserver(forName: NSWorkspace.willUnmountNotification, object: nil, queue: .main) { [weak self] note in
+            let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+            MainActor.assumeIsolated { self?.letGo(of: volume) }
         }
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
@@ -78,9 +91,34 @@ import SteadyCore
         let found = await Task.detached { () -> [Source] in
             await Launch.cameras?.compactMap { try? Source(at: $0) } ?? Source.connected()
         }.value
-        let gone = library.map { shown in cameras.contains { $0 === shown } && !found.contains(shown.source) } ?? false
+        for library in cameras + folders {
+            let isThere = folders.contains { $0 === library } ? FileManager.default.fileExists(atPath: library.source.url.path) : found.contains(library.source)
+            if isThere, !library.isConnected { library.load() }
+            library.isConnected = isThere
+        }
+        let shown = library
+        let gone = shown.map { shown in cameras.contains { $0 === shown } && !shown.isConnected } ?? false
         cameras = found.map { source in cameras.first { $0.source == source } ?? makeLibrary(source) }
-        if place == nil || gone { place = (cameras + folders).first.map { .source($0.id) } }
+        // The clip that was open stays, and its screen says what happened.
+        if gone, let shown, shown.opened != nil { cameras.append(shown) } else if place == nil || gone { showFirst() }
+    }
+
+    private func showFirst() { place = (cameras + folders).first { $0.isConnected }.map { .source($0.id) } }
+
+    private func letGo(of volume: URL?) {
+        guard let volume, let library, (library.source.url.path + "/").hasPrefix(volume.path + "/"), library.opened != nil else { return }
+        player.close()
+        library.isConnected = false
+        // The disk may stay after all.
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            await findCameras()
+        }
+    }
+
+    func closeClip(of library: Library) {
+        library.close()
+        if !library.isConnected, !folders.contains(where: { $0 === library }) { showFirst() }
     }
 
     private func makeLibrary(_ source: Source) -> Library {
@@ -101,7 +139,7 @@ import SteadyCore
 
     func close(_ library: Library) {
         folders.removeAll { $0 === library }
-        if place == .source(library.id) { place = (cameras + folders).first.map { .source($0.id) } }
+        if place == .source(library.id) { showFirst() }
     }
 
     // MARK: Destination
@@ -139,13 +177,17 @@ import SteadyCore
     func isMissing(_ tool: Tool) -> Bool { tools.map { $0.paths[tool] == nil } ?? false }
     var isMissingFFmpeg: Bool { isMissing(.ffmpeg) || isMissing(.ffprobe) }
 
+    /// What the selection bar's switches give a clip without edits of its own.
+    var settings: Edits {
+        Edits(stabilize: stabilize && !isMissing(.gyroflow), cameraVolume: addCameraSound ? Edits.addedCameraVolume : 0, compress: compress)
+    }
+
     func canExport(from library: Library) -> Bool {
         !library.selection.isEmpty && library.opened == nil && tools != nil && !isMissingFFmpeg
     }
 
     func export(from library: Library) {
         guard canExport(from: library), let folder = destination ?? chooseDestination() else { return }
-        let settings = Edits(stabilize: stabilize && !isMissing(.gyroflow), cameraVolume: addCameraSound ? Edits.addedCameraVolume : 0, compress: compress)
         queue.add(library.selected, settings: settings, to: folder)
         library.selection = []
         place = .queue

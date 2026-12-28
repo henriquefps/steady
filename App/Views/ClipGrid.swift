@@ -33,7 +33,7 @@ struct ClipGrid: NSViewRepresentable {
         grid.setAccessibilityLabel(String(localized: "Clips"))
         grid.onOpen = { [weak coordinator = context.coordinator] in coordinator?.open($0) }
         grid.onToggle = { [weak coordinator = context.coordinator] in coordinator?.toggle($0) }
-        let scroll = NSScrollView()
+        let scroll = GridScroll()
         scroll.documentView = grid
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -43,6 +43,7 @@ struct ClipGrid: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let grid = scroll.documentView as? GridView else { return }
+        grid.isCovered = !isActive
         context.coordinator.update(self, grid)
         scroll.contentInsets.bottom = bottom
     }
@@ -84,7 +85,11 @@ struct ClipGrid: NSViewRepresentable {
             }
             let chosen = Set(new.cells.indices.filter { new.selection.contains(new.cells[$0].clip.id) }.map { IndexPath(item: $0, section: 0) })
             if grid.selectionIndexPaths != chosen { grid.selectionIndexPaths = chosen }
-            if new.isActive, !wasActive { grid.takeKeyboard() }
+            if new.isActive, !wasActive {
+                // Back from a clip's own screen, which may have gone on to a clip further away.
+                if let only = chosen.first, chosen.count == 1 { grid.show(only) }
+                grid.takeKeyboard()
+            }
             wasActive = new.isActive
         }
 
@@ -116,9 +121,19 @@ struct ClipGrid: NSViewRepresentable {
     }
 }
 
+/// While the clip's own screen lies over the grid, a scroll on it is not the grid's: that one keeps its place.
+private final class GridScroll: NSScrollView {
+    private var isCovered: Bool { (documentView as? GridView)?.isCovered == true }
+    override func hitTest(_ point: NSPoint) -> NSView? { isCovered ? nil : super.hitTest(point) }
+    override func scrollWheel(with event: NSEvent) { if !isCovered { super.scrollWheel(with: event) } }
+}
+
 final class GridView: NSCollectionView {
     var onOpen: (Int) -> Void = { _ in }
     var onToggle: (Int) -> Void = { _ in }
+    /// The clip's own screen lies over it. It is not hidden or faded out for that: once it has been, VoiceOver no longer finds the
+    /// clips under the pointer.
+    var isCovered = false
     private var wantsKeyboard = false
     /// Where a range starts: the last clip clicked without Shift.
     private var anchor: Int?
@@ -130,6 +145,16 @@ final class GridView: NSCollectionView {
         anchor = anchor.flatMap(newPlace)
         lead = lead.flatMap(newPlace)
     }
+
+    /// The clip the arrow keys go on from, brought into sight if it is not.
+    func show(_ path: IndexPath) {
+        (anchor, lead) = (path.item, path.item)
+        guard let frame = layoutAttributesForItem(at: path)?.frame, !visibleRect.contains(frame) else { return }
+        scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
+    }
+
+    override var acceptsFirstResponder: Bool { !isCovered }
+    override func accessibilityChildren() -> [Any]? { isCovered ? [] : super.accessibilityChildren() }
 
     func takeKeyboard() {
         wantsKeyboard = window == nil
@@ -255,7 +280,7 @@ final class ClipCellView: NSView {
         (state.clip, state.mark, state.picture) = (nil, nil, nil)
     }
 
-    func isOnCheckbox(_ point: NSPoint) -> Bool { NSRect(x: 0, y: 0, width: 30, height: ClipCell.footer).contains(point) }
+    func isOnCheckbox(_ point: NSPoint) -> Bool { NSRect(x: 0, y: ClipCell.footer - ClipCell.row, width: 30, height: ClipCell.row).contains(point) }
 
     /// The collection view handles the mouse.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
@@ -293,7 +318,9 @@ struct ClipCell: View {
         }
     }
 
-    static let footer = 34.0
+    /// Under the picture: a row with the checkbox, the time and the mark, and then the name.
+    static let footer = row + 18
+    static let row = 32.0
     /// The selection's line and the gap between it and the picture.
     static let ring = 5.0
     let state: State
@@ -324,7 +351,15 @@ struct ClipCell: View {
                 }
             }
             .lineLimit(1)
-            .frame(height: Self.footer)
+            .frame(height: Self.row)
+            // Cameras tell clips apart by the last digits.
+            Text(verbatim: state.clip?.name ?? "")
+                .font(Theme.Fonts.caption)
+                .foregroundStyle(Theme.mutedForeground)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(height: Self.footer - Self.row)
         }
         .padding(Self.ring)
         .hfpsTheme()

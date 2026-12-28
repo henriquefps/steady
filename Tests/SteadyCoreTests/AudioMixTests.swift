@@ -1,3 +1,5 @@
+import Accelerate
+import AVFoundation
 import Foundation
 import Testing
 @testable import SteadyCore
@@ -105,7 +107,7 @@ import Testing
     }
 
     /// Clicks both microphones hear, over a voice. The cut starts at 2 s.
-    @Test(.needsEncoder) func bothSoundsLandTogetherInACutExport() async throws {
+    @MainActor @Test(.needsEncoder) func bothSoundsLandTogetherInACutExport() async throws {
         let events = [1.0, 2.5, 4, 5.5, 7, 8.5], offset = 0.064
         func sound(late: Double) -> [Float] {
             let voice = Sounds.speech(seconds: 11, seed: 4), first = 8_000 + Int(offset * 16_000) - Int(late * 16_000)
@@ -132,11 +134,51 @@ import Testing
         }
         #expect(try snapshot(card) == before)
 
+        // What the window plays, read as the player mixes it: every click where the export has it.
+        let known2 = try #require(try await store.audioOffset(for: clip, tools: Tools(paths: [:])))
+        let live = try await ClipMedia(of: clip, offset: known2)
+        for (microphone, camera) in [(1.0, 0.0), (0, 1), (1, 1)] {
+            let clicks = Sounds.onsets(in: try await live.sound(Edits(microphoneVolume: microphone, cameraVolume: camera)))
+            print("live clicks, microphone \(microphone), camera \(camera): \(clicks)")
+            #expect(clicks.count == events.count)
+            for (click, expected) in zip(clicks, events) { #expect(abs(click - expected) < 0.001) }
+        }
+
         // Known from now on: asking again needs no tool.
         let known = try #require(try await store.audioOffset(for: clip, tools: Tools(paths: [:])))
         #expect(abs(known.start - offset) < 0.001)
         try store.save(nil, for: clip)
         #expect(try store.record(for: clip).audioOffset == known)
+    }
+
+    /// What the window plays and what the export writes are the same sound: no delay, and no louder or quieter.
+    @MainActor @Test(.needsClips) func theWindowPlaysTheRealClipAsItsExport() async throws {
+        for await clip in Source.details(of: try await Source(at: realClips("pocket3")).clips(), tools: Machine.tools) { try await expectSameSound(clip) }
+    }
+
+    /// The camera does not declare its AAC's start delay, which each program then takes its own way.
+    @MainActor @Test(arguments: [true, false]) func theWindowPlaysAClipAsItsExport(declaresDelay: Bool) async throws {
+        let pair = Sounds.pair(seconds: 8, offset: 0.064, signalToNoise: 20, seed: 7)
+        try await expectSameSound(try await scratch.pocket3(pair.microphone, pair.camera, rate: Sounds.rate, declaresDelay: declaresDelay))
+    }
+
+    @MainActor private func expectSameSound(_ clip: Clip) async throws {
+        let store = EditStore(folder: scratch.file("edits"))
+        let offset = try #require(try await store.audioOffset(for: clip, tools: Machine.tools)), media = try await ClipMedia(of: clip, offset: offset)
+        for (microphone, camera) in [(1.0, 0.35), (0, 1)] {
+            let edits = Edits(microphoneVolume: microphone, cameraVolume: camera, compress: false)
+            let state = await Exporter(tools: Machine.tools).export([clip], defaults: edits, saved: store, to: out)[0]
+            guard case .exported(let url, _) = state else { Issue.record("\(state)"); return }
+            let live = try await media.sound(edits), file = try scratch.samples(of: url), first = 96_000, count = 96_000
+            func difference(late: Int) -> Float {
+                vDSP.rootMeanSquare(vDSP.subtract(live[first + late..<first + late + count], file[first..<first + count]))
+            }
+            let best = (-240...240).min { difference(late: $0) < difference(late: $1) }!
+            let left = difference(late: best) / vDSP.rootMeanSquare(file[first..<first + count])
+            print("live against export, microphone \(microphone), camera \(camera): \(best) samples late, \(left) left over")
+            #expect(best == 0)
+            #expect(left < 0.001)
+        }
     }
 
     @Test func anOffsetThatCannotBeMeasuredIsSaidInTheDescription() async throws {
@@ -153,6 +195,28 @@ import Testing
         }
         #expect(try stream(result.url) == stream(clip.url))
         #expect(!result.description.audioMixed && result.description.audioOffset == nil)
+    }
+}
+
+extension ClipMedia {
+    /// The left channel of what a player would play, at 48 kHz.
+    func sound(_ edits: Edits) async throws -> [Float] {
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderAudioMixOutput(audioTracks: try await asset.loadTracks(withMediaType: .audio), audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false])
+        output.audioMix = mix(edits)
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? Failed(output: "cannot read the mix") }
+        var sound: [Float] = []
+        while let piece = output.copyNextSampleBuffer() {
+            let bytes = try piece.dataBuffer?.dataBytes() ?? Data()
+            bytes.withUnsafeBytes { samples in
+                let floats = samples.bindMemory(to: Float.self)
+                sound += stride(from: 0, to: floats.count, by: 2).map { floats[$0] }
+            }
+        }
+        return sound
     }
 }
 
@@ -187,13 +251,14 @@ private extension Scratch {
     }
 
     /// A clip as the Pocket 3 leaves it with an external microphone: mono sound inside, the camera's in a stereo WAV.
-    func pocket3(_ microphone: [Float], _ camera: [Float], rate: Int) async throws -> Clip {
+    func pocket3(_ microphone: [Float], _ camera: [Float], rate: Int, declaresDelay: Bool = true) async throws -> Clip {
         let name = "DJI_20260504100000_0001_D", card = try folder("card/DCIM/DJI_001")
         try write(microphone, to: "microphone.wav", rate: rate)
         try write(camera, to: "camera.wav", rate: rate)
         try ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30", "-i", file("microphone.wav").path, "-shortest",
                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
-                   "-ar", "48000", card.appending(path: name + ".MP4").path)
+                   "-ar", "48000", "-bf", "0", "-use_editlist", declaresDelay ? "1" : "0", "-avoid_negative_ts", declaresDelay ? "auto" : "make_zero",
+                   card.appending(path: name + ".MP4").path)
         try ffmpeg("-i", file("camera.wav").path, "-af", "pan=stereo|c0=c0|c1=c0", "-ar", "48000", "-c:a", "pcm_s16le",
                    card.appending(path: name + ".WAV").path)
         let clips = try await Source(at: url.appending(path: "card")).clips()

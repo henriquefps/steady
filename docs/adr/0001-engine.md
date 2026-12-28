@@ -52,6 +52,13 @@ for scripts and agents, are its callers.
 - The stabilized file's video comes from Gyroflow; its audio is taken from the original, so the Sony's
   PCM sound is encoded once.
 - The DJI Pocket 3 has a gimbal; its clips are not stabilized.
+- **Another cut is another movement.** Gyroflow smooths and zooms over the kept part alone: the same moment of a clip, cut and
+  whole, differs in crop by up to 7 %.
+
+**The window's preview** (`Previews`) is therefore the export's own render, with its cut and horizon, made small: 1080 pixels
+on the shorter side and at most 20 Mb/s (`-maxrate`, since Gyroflow does not go below the source's bitrate by itself). A change of
+the cut or the horizon makes a new one. Previews are on the Mac, at most 2 GB together with the oldest dropped first, and go
+when the app quits. Against the exported file no compared frame is under 43 dB (PSNR).
 
 ### Compression
 
@@ -60,7 +67,7 @@ The recipe, chosen by the owner on samples of his own clips:
 - HEVC, `hvc1` tag; a 10-bit source stays 10-bit; the picture's colour labels are carried over unchanged.
 - **Constant quality with `hevc_videotoolbox`, `-q:v 80`, for every picture size.**
 - **A ceiling on the picture's bitrate**: half of the source's for H.264 and other older codecs; all of the source's for
-  HEVC, AV1, VP9 and VVC, which start out about twice as efficient. It is bitrate against bitrate, so a cut clip follows
+  HEVC, AV1, VP9 and VVC, which start out about twice as efficient, and for any clip under 0.15 bits per pixel. It is bitrate against bitrate, so a cut clip follows
   the same rule. A clip that quality 80 would take over its ceiling is encoded at an average bitrate instead (`-b:v`).
 - **Only the encode at quality 80 tells whether it fits**, so it always comes first, and the encoder stops (`-fs`) once the
   file has more bytes than the whole clip may take. A clip that fits is encoded once and always gets quality 80; the
@@ -78,13 +85,13 @@ The recipe, chosen by the owner on samples of his own clips:
 - The marker is one of those keys: `dev.hfps.hoard.compressed` = `v1, <recipe>, <yyyy-MM-dd>`, where the recipe
   is `hevc-vt80`, or `hevc-vt-<n>k` for an average of n kb/s. hoard-server never compresses a file that has it. The
   description file says the same in `quality` or `videoBitRate`.
-- **Copy** a video that compressing would not help: one that carries the marker, or an HEVC or AV1 stream under 0.15
-  bits per pixel, or one whose result is not at least 20 % smaller. The original goes to the folder byte for byte,
+- **Copy** a video that compressing would not help: one that carries the marker, or one under 0.15 bits per pixel in any
+  codec (what a messaging app sends), or one whose result is not at least 20 % smaller. The original goes to the folder byte for byte,
   under its own name, extension and date, and the description file says that it was copied and why. It counts as
   exported. A clip that is also cut, stabilized or mixed is always compressed.
 
 With compression off the file is a `.mov` for further editing: the picture and sound as recorded, Gyroflow's
-150 Mb/s picture when stabilized, or HEVC at `-q:v 85` when only cut (a cut on any frame needs a new encode).
+picture at the source's own bitrate when stabilized (150 Mb/s when it is only a step before compression), or HEVC at `-q:v 85` when only cut (a cut on any frame needs a new encode).
 
 Whole exports by Steady, on the test machine (M4 Pro):
 
@@ -188,6 +195,16 @@ compression off it stays PCM. With Microphone at 100 % and Camera at 0 % the cli
 - macOS itself adds a hidden `.fseventsd` folder to a card when it mounts it. Steady adds nothing.
 - Other cameras (DJI Osmo Nano, Osmo 360, anything else) are sources for trimming and compression; their
   folder layouts were not read.
+
+### Playing a clip in the window
+
+- The player gets a clip's bytes, and its WAV's, from `ClipReader`, never the address of a file on a card. It keeps in memory all
+  it is given, so it gets at most 16 MB at a time: a 1.5 GB clip takes 140 MB, and took 1.9 GB when handed over whole.
+- The Pocket 3's two recordings are two tracks of one composition, the camera's moved and stretched as in the exported mix. The
+  camera does not declare the start delay of its AAC: the system's player guesses 2112 samples and leaves them out, FFmpeg plays
+  them. The live mix puts them back, and is then the exported one sample for sample, except for the export's limiter.
+- The stabilized preview is a second, silent player that follows the first one's clock; they stay within 0.1 ms.
+- Before an export only the most a compressed file can take is known (the ceiling for the part kept, plus sound). The window says that.
 
 ## Consequences
 

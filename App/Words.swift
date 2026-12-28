@@ -4,6 +4,16 @@ import SteadyCore
 // The engine's states and errors in the user's language.
 
 extension Double {
+    /// As `asPreciseClock` shows it, so that what is worked out from times on screen adds up.
+    var inTenths: Double { (self * 10).rounded() / 10 }
+
+    /// 0:42.3, for places in a clip.
+    var asPreciseClock: String {
+        let time = Duration.seconds(inTenths)
+        return time.formatted(.time(pattern: self >= 3600 ? .hourMinuteSecond(padHourToLength: 1, fractionalSecondsLength: 1)
+            : .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 1)))
+    }
+
     /// 0:42, 1:02:07.
     var asClock: String {
         let time = Duration.seconds(rounded())
@@ -24,11 +34,18 @@ extension URL {
 }
 
 extension Clip {
-    /// "0:08 · 56 MB · 1080p"
+    /// "0:08.5 · 56 MB · 1080p"
     var facts: String {
         let short = width.flatMap { w in height.map { min(w, $0) } }
-        let picture = short.map { $0 == 2160 ? "4K" : "\($0)p" }
-        return [duration?.asClock, size.asSize, picture].compactMap(\.self).joined(separator: " · ")
+        let picture = short.map { lines in
+            switch lines {
+            case 2160: "4K"
+            // The Pocket 3's own name for it.
+            case 1512: String(localized: "2.7K")
+            default: "\(lines)p"
+            }
+        }
+        return [duration?.asPreciseClock, size.asSize, picture].compactMap(\.self).joined(separator: " · ")
     }
 }
 
@@ -53,12 +70,9 @@ extension CopyReason {
     }
 }
 
-extension ExportQueue.Item {
-    /// Why it failed, in one line.
-    var problem: String? {
-        guard case .failed(let error) = state else { return nil }
-        if !FileManager.default.fileExists(atPath: clip.url.path) { return String(localized: "The camera or folder is not connected") }
-        return switch error {
+extension SteadyError {
+    var words: String {
+        switch self {
         case .missingTool(.gyroflow): String(localized: "Gyroflow is not installed")
         case .missingTool: String(localized: "FFmpeg is not installed")
         case .toolFailed(.gyroflow, _): String(localized: "Gyroflow could not stabilize it")
@@ -71,6 +85,14 @@ extension ExportQueue.Item {
         case .badResult: String(localized: "The result did not pass the check")
         case .fileProblem(let detail): detail
         }
+    }
+}
+
+extension ExportQueue.Item {
+    /// Why it failed, in one line.
+    var problem: String? {
+        guard case .failed(let error) = state else { return nil }
+        return FileManager.default.fileExists(atPath: clip.url.path) ? error.words : String(localized: "The camera or folder is not connected")
     }
 
     /// The technical part, for a tooltip.

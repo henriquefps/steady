@@ -13,6 +13,8 @@ struct Probe: Decodable {
         var bit_rate: String?
         var duration: String?
         var channels: Int?
+        var nb_frames: String?
+        var duration_ts: Int?
         var color_range: String?
         var color_space: String?
         var color_transfer: String?
@@ -24,6 +26,12 @@ struct Probe: Decodable {
         var fps: Double {
             let parts = (avg_frame_rate ?? "").split(separator: "/").compactMap { Double($0) }
             return parts.count == 2 && parts[1] > 0 ? parts[0] / parts[1] : 0
+        }
+        /// AAC starts with a delay, of a frame or more, that the file should declare. Without a word about it all of its frames count
+        /// as sound: FFmpeg then plays the delay, and the system's player guesses one and leaves it out.
+        var hidesItsDelay: Bool {
+            guard codec_name == "aac", let duration_ts, let frames = nb_frames.flatMap(Int.init) else { return false }
+            return frames * 1024 - duration_ts < 1024
         }
         /// As shown, after the rotation the file asks for.
         var shownSize: [Int] {
@@ -51,6 +59,9 @@ struct Probe: Decodable {
     var tags: [String: String] { format.tags ?? [:] }
     var duration: Double { Double(video?.duration ?? format.duration ?? "") ?? Double(format.duration ?? "") ?? 0 }
     var videoBitRate: Double { Double(video?.bit_rate ?? format.bit_rate ?? "") ?? 0 }
+
+    /// The most the sound of a compressed file takes: AAC is copied and the rest becomes AAC at 256 kb/s, which it can go a little over.
+    var resultSoundBitRate: Double { audio.map { $0.codec_name?.hasPrefix("pcm_") == true ? 300_000 : max(300_000, Double($0.bit_rate ?? "") ?? 0) }.reduce(0, +) }
 
     static func read(_ url: URL, _ tools: Tools) async throws -> Probe {
         do {

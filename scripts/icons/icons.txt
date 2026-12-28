@@ -1,23 +1,29 @@
-# Phosphor icons used by the app (regular weight). One kebab-case name per line, see phosphoricons.com.
+# Phosphor icons used by the app (regular weight, or filled with the ending "-fill"). One kebab-case name per line, see phosphoricons.com.
 # Regenerate after editing:
 #   python3 scripts/icons/generate_icons.py --names scripts/icons/icons.txt --out App/Theme/PhosphorIcons.swift
 arrow-clockwise
 arrow-right
 caret-left
+caret-right
 check
 check-circle
 copy
-video-camera-slash
+eye
 film-strip
 folder-open
 folder-plus
 lock
 pause
+pause-fill
 play
+play-fill
 queue
 scissors
+speaker-high
+speaker-slash
 usb
 video-camera
+video-camera-slash
 warning
 warning-circle
 x

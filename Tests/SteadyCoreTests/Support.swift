@@ -51,7 +51,7 @@ func ffmpeg(_ arguments: String...) throws -> String {
 func probe(_ url: URL) async throws -> Probe { try await Probe.read(url, Machine.tools) }
 
 /// A folder that goes away with the test.
-final class Scratch {
+final class Scratch: Sendable {
     let url = FileManager.default.temporaryDirectory.appending(path: "steady-test-\(UUID().uuidString)")
     init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: url) }

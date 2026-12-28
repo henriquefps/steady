@@ -10,7 +10,7 @@ final class SteadyUITests: XCTestCase {
 
     private func launch(savingIn folder: String) throws {
         let work = try XCTUnwrap(ProcessInfo.processInfo.environment["STEADY_UI_WORK"], "run it with scripts/ui-check.sh")
-        app.launchEnvironment = ["STEADY_STORE": "\(work)/store-\(folder)", "STEADY_TO": "\(work)/\(folder)", "STEADY_SIZE": "1100x740"]
+        app.launchEnvironment = ["STEADY_STORE": "\(work)/store-\(folder)", "STEADY_TO": "\(work)/\(folder)", "STEADY_SIZE": "1100x740", "STEADY_MUTED": "yes"]
         app.launchArguments = ["-AppleLanguages", "(en-US)", "-AppleLocale", "en_US", "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
     }
@@ -21,6 +21,8 @@ final class SteadyUITests: XCTestCase {
         let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: condition), object: element)
         XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: seconds), .completed, "\(element) \(condition)", line: line)
     }
+
+    private func text(_ element: XCUIElement) -> String { "\(element.value ?? "")" }
 
     /// Clips C0001 to C0004; the grid shows the newest, C0004, first.
     func test1ConnectSelectExportAndFollowTheQueue() throws {
@@ -54,7 +56,7 @@ final class SteadyUITests: XCTestCase {
         corner.press(forDuration: 0.2, thenDragTo: clip(3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         expect(export, "label == 'Export 2 clips'")
         // The checkbox adds a clip without a modifier key.
-        clip(2).coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 8, dy: -17)).click()
+        clip(2).coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 8, dy: -34)).click()
         expect(export, "label == 'Export 3 clips'")
 
         // The generated clips have no real motion data. Without Gyroflow the switch is not there.
@@ -98,7 +100,60 @@ final class SteadyUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    func test2QuittingHalfwayAsksFirst() throws {
+    /// C0003 has 5 s, C0002 8 s and C0001 3 s. The first is trimmed and exported with the second, which was only looked at.
+    func test2TrimClipsOneAfterAnotherAndExport() throws {
+        try launch(savingIn: "cut")
+        XCTAssert(clip(3).waitForExistence(timeout: 30))
+        let kept = app.staticTexts["kept"], start = app.descendants(matching: .any)["cut-start"], end = app.descendants(matching: .any)["cut-end"]
+        clip(3).doubleClick()
+        XCTAssert(kept.waitForExistence(timeout: 10))
+        expect(app.descendants(matching: .any)["picture"], "exists == true")
+        drag(start, by: 150)
+        XCTAssertNotEqual(text(kept), "0:05.0")
+        // After a drag the arrow keys still go through the clips.
+        let first = text(kept)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        expect(kept, "value == '0:08.0'")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        expect(kept, "value == '0:03.0'")
+        drag(end, by: -200)
+        // The keyboard moves a handle by a second, and by a frame.
+        app.typeKey(.tab, modifierFlags: [])
+        let before = text(start)
+        app.typeKey(.rightArrow, modifierFlags: .shift)
+        XCTAssertNotEqual(text(start), before)
+        app.buttons["Whole clip"].click()
+        expect(kept, "value == '0:03.0'")
+        app.typeKey(.escape, modifierFlags: [])
+        expect(kept, "exists == false")
+        expect(clip(3), "isHittable == true")
+        // Put back as it was, it has no edits of its own.
+        XCTAssertFalse(clip(1).label.hasSuffix("Edited"))
+        XCTAssertFalse(clip(2).label.hasSuffix("Edited"))
+        expect(clip(3), "label ENDSWITH 'Edited'")
+
+        clip(3).doubleClick()
+        expect(kept, "value == '\(first)'")
+        app.typeKey(.escape, modifierFlags: [])
+        expect(kept, "exists == false")
+        expect(clip(3), "isHittable == true")
+        clip(3).click()
+        XCUIElement.perform(withKeyModifiers: .shift) { clip(2).click() }
+        let stabilize = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Stabilize'")).firstMatch
+        if stabilize.exists { stabilize.click() }
+        export.click()
+        let done = app.buttons.matching(NSPredicate(format: "label == 'Show in Finder'"))
+        XCTAssert(done.element(boundBy: 1).waitForExistence(timeout: 120), "two clips done")
+        // For the script, which compares it with the file.
+        print("the window \(first)")
+    }
+
+    private func drag(_ handle: XCUIElement, by distance: Double) {
+        let middle = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: distance, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+
+    func test3QuittingHalfwayAsksFirst() throws {
         try launch(savingIn: "quit")
         XCTAssert(clip(4).waitForExistence(timeout: 30))
         app.typeKey("a", modifierFlags: .command)
