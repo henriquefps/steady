@@ -37,7 +37,7 @@ private final class Here {}
         #expect(try names(in: out) == ["a.json", "a.mp4"])
     }
 
-    @Test(.needsEncoder) func controlCLeavesNothing() async throws {
+    @Test(.needsEncoder) func controlCLeavesNothing() throws {
         let clip = scratch.url.appending(path: "a.mp4"), out = try scratch.folder("out")
         try makeClip(clip, seconds: 90)
         let process = Process()
@@ -46,7 +46,8 @@ private final class Here {}
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
-        try await Task.sleep(for: .seconds(1))
+        // Not a task's sleep: the test could go on in another thread, and `waitUntilExit` can miss the end of a program started in this one.
+        Thread.sleep(forTimeInterval: 1)
         process.interrupt()
         process.waitUntilExit()
         #expect(process.terminationStatus == 130)
